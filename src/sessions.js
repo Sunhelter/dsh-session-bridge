@@ -2,9 +2,9 @@
  * Workspace listing, blank-Session lookup, and the user message shape.
  *
  * The plugin runs inside the Host, so it reads the services the Web sidebar
- * uses instead of an RPC client: `workspaceRegistry` for the records and
- * `sessionPersistence` plus `sessionProjectionCache` for the "still blank"
- * check that lets `create` reuse an existing Session.
+ * uses instead of an RPC client: `workspaceRegistry` for the records,
+ * `sessionPersistence` for the stored headers, and `sessionProjections` for
+ * the "still blank" check that lets `create` reuse an existing Session.
  */
 import { randomUUID } from 'node:crypto'
 
@@ -36,8 +36,8 @@ export async function blankSessionIn(ctx, workspaceId) {
   const registry = ctx.get('workspaceRegistry')
   const workspace = registry?.get?.(workspaceId)
   const persistence = ctx.get('sessionPersistence')
-  const cache = ctx.get('sessionProjectionCache')
-  if (!workspace || !persistence || !cache) return undefined
+  const projections = ctx.get('sessionProjections')
+  if (!workspace || !persistence || !projections) return undefined
 
   const archived = new Set(registry.archivedSessionIds ?? [])
   const members = new Set(workspace.sessionIds ?? [])
@@ -52,7 +52,11 @@ export async function blankSessionIn(ctx, workspaceId) {
     if (archived.has(header.id) || !members.has(header.id)) continue
     let metadata
     try {
-      metadata = cache.cachedSnapshot(header, ['sessionListMetadata'])?.values?.sessionListMetadata
+      metadata =
+        projections.getProjectionsFromCache(header, ['sessionListMetadata'])?.values?.sessionListMetadata ??
+        projections.getProjectionsFromCache(header, ['sessionListMetadata'], {
+          acceptLowerFormatVersion: true,
+        })?.values?.sessionListMetadata
     } catch {
       metadata = undefined
     }

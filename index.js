@@ -7,8 +7,8 @@
  * is an ordinary Workspace member created through `sessionController.create`,
  * so it shows up in the Web sidebar like any conversation started there.
  *
- * The routes deliberately skip Connection's browser check: curl has no cookie.
- * The shared bearer token is therefore the only admission rule, and an empty
+ * Both routes declare anonymous WebServer admission: curl has no browser
+ * cookie, so the shared bearer token is the only admission rule. An empty
  * token keeps both routes closed instead of opening them to everyone.
  */
 import { resolveConfig } from './src/config.js'
@@ -72,6 +72,7 @@ export function apply(ctx, config) {
       ctx.webServer.register({
         kind: 'exact',
         path: WORKSPACES_PATH,
+        auth: 'anonymous',
         handler: (req, res) => {
           if (!admitted(req, res)) return
           if (req.method !== 'GET') {
@@ -95,6 +96,7 @@ export function apply(ctx, config) {
       ctx.webServer.register({
         kind: 'exact',
         path: SESSIONS_PATH,
+        auth: 'anonymous',
         handler: async (req, res) => {
           if (!admitted(req, res)) return
           if (req.method !== 'POST') {
