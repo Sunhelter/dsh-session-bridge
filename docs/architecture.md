@@ -1,6 +1,6 @@
 # 分层架构与模块设计
 
-本文档描述 `dsh-session-bridge` 重构后的目标架构（ADR-0001）：以 `src/core/` 统一封装 DeepSeek Harness（DSH）宿主能力，上层独立承载面向程序的 HTTP Bridge 适配器与面向移动端的 Telegram 遥控适配器。
+本文档描述 `dsh-session-bridge` 的当前分层架构：以 `src/core/` 统一封装 DeepSeek Harness（DSH）宿主能力，上层独立承载面向程序的 HTTP Bridge 适配器与面向移动端的 Telegram 遥控适配器。
 
 ## 1. 目录结构与职责边界
 
@@ -33,11 +33,10 @@ dsh-session-bridge/
 │           ├── commands.js       # 斜杠命令、分页回调与普通文本入口
 │           ├── outbox.js         # 纯文本清洗、边界分段与流式消息编辑节流
 │           └── state.js          # chat 会话绑定与更新偏移量持久化（state.json）
-└── docs/
-    ├── adr/
-    │   └── 0001-unified-remote-architecture.md
-    ├── architecture.md
-    └── http-api.md
+├── docs/
+│   ├── architecture.md           # 分层架构与模块设计
+│   └── http-api.md               # HTTP Bridge 接口契约
+└── test/                         # 单元测试套件（node:test）
 ```
 
 ### 依赖方向不变量
@@ -96,7 +95,7 @@ dsh-session-bridge/
     "enabled": false,
     "token": "",
     "allowedUserIds": [],
-    "useProxy": true,
+    "proxyMode": "system",
     "proxy": "",
     "pollTimeoutSec": 30,
     "maxMessageLength": 4096
@@ -104,7 +103,8 @@ dsh-session-bridge/
 }
 ```
 
-- **向后兼容**：读取旧版顶层 `{ "token": "..." }` 结构时自动映射为 `http.token`（且 `http.enabled` 视为 `true`）。
+- **代理模式**：`telegram.proxyMode` 支持 `direct`（直接连接）、`system`（默认，继承进程 `HTTPS_PROXY` / `HTTP_PROXY` 并遵循 `NO_PROXY`）与 `manual`（使用 `telegram.proxy` 指定的 HTTP CONNECT 代理）。
+- **配置兼容**：读取顶层 `{ "token": "..." }` 结构时自动映射为 `http.token`（且 `http.enabled` 视为 `true`）。
 - **默认安全关闭**：
   - `http` 适配器须同时满足 `http.enabled === true` 且 `http.token` 非空，否则所有外部接口返回 `503`。
   - `telegram` 适配器须同时满足 `telegram.enabled === true`、`telegram.token` 非空且 `telegram.allowedUserIds` 非空，否则不启动长轮询。
@@ -117,7 +117,7 @@ DSH `webServer.register` 支持 `exact`（精确路径）与 `prefix`（最长�
 | 路径 | 匹配类型 | 鉴权策略 | 用途 |
 | --- | --- | --- | --- |
 | `/plugins/session-bridge/admin/config` | `exact` | DSH Web 登录态（默认） | 设置页读取与保存配置（热生效） |
-| `/plugins/session-bridge/admin/logs` | `exact` | DSH Web 登录态（默认） | 设置页读取插件内存日志 |
+| `/plugins/session-bridge/admin/logs` | `exact` | DSH Web 登录态（默认） | 设置页读取插件内存日志与适配器实时状态 |
 | `/plugins/session-bridge` | `prefix` | `anonymous` + Bearer Token | 外部 HTTP Bridge API（详见 [http-api.md](./http-api.md)） |
 
 上述划分确保外部调用方即使持有 HTTP Bridge Token，也无法访问设置页管理路由或修改 Telegram 配置。

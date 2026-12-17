@@ -18,7 +18,7 @@ dsh plugin --profile web remove @local/dsh-session-bridge
 
 ## Web 设置页与分层配置
 
-安装并启用后，打开 DSH Web 端「设置」→「远程桥接」即可分别管理 HTTP Bridge 与 Telegram 遥控参数，保存后即时热生效，无需重启宿主。界面底部提供环形内存日志只读视图，敏感令牌已自动脱敏。
+安装并启用后，打开 DSH Web 端「设置」→「远程桥接」即可分别管理 HTTP Bridge 与 Telegram 遥控参数，保存后即时热生效，无需重启宿主。界面同时展示适配器实时状态与环形内存日志只读视图，敏感令牌已自动脱敏。
 
 配置解析优先级从高到低为：
 
@@ -35,8 +35,8 @@ dsh plugin --profile web remove @local/dsh-session-bridge
 | `DSH_SESSION_BRIDGE_TELEGRAM_ENABLED` | `false` | 是否启用 Telegram 遥控适配器（`true` / `false`） |
 | `DSH_SESSION_BRIDGE_TELEGRAM_TOKEN` | 空 | Telegram Bot Token |
 | `DSH_SESSION_BRIDGE_TELEGRAM_ALLOWED_USER_IDS` | 空 | 允许访问的白名单用户数字 ID（逗号或空白分隔） |
-| `DSH_SESSION_BRIDGE_TELEGRAM_USE_PROXY` | `true` | 是否启用代理；关闭时强制直连（`true` / `false`） |
-| `DSH_SESSION_BRIDGE_TELEGRAM_PROXY` | 空 | 可选 HTTP CONNECT 代理地址（如 `http://127.0.0.1:7890`）；启用代理且留空时自动继承进程 `HTTPS_PROXY` / `HTTP_PROXY`（遵循 `NO_PROXY`），未设置时直连 |
+| `DSH_SESSION_BRIDGE_TELEGRAM_PROXY_MODE` | `system` | 代理模式：`direct`（直接连接）、`system`（跟随系统 `HTTPS_PROXY` / `HTTP_PROXY`，遵循 `NO_PROXY`）、`manual`（手工配置） |
+| `DSH_SESSION_BRIDGE_TELEGRAM_PROXY` | 空 | 手工配置模式下的 HTTP CONNECT 代理地址（如 `http://127.0.0.1:7890`） |
 | `DSH_SESSION_BRIDGE_LOCAL_CONFIG` | `<plugin-dir>/session-bridge.local.json` | 可选本地配置文件路径覆盖 |
 | `DSH_SESSION_BRIDGE_STATE_PATH` | `<plugin-dir>/state.json` | 可选 Telegram 会话绑定与轮询偏移量存储路径覆盖 |
 
@@ -113,13 +113,11 @@ Telegram 适配器基于 Bot API 长轮询与白名单用户校验运行，支�
 
 插件利用 DSH `webServer.register` 的路由匹配优先级实现严格鉴权隔离：
 
-- **同源管理路由（`kind: 'exact'`，复用 DSH Web 浏览器登录态）**：`/plugins/session-bridge/admin/config` 与 `/plugins/session-bridge/admin/logs` 仅面向已登录 DSH Web 界面的浏览器同源请求开放，负责脱敏配置读取、配置热保存与只读日志查询。
+- **同源管理路由（`kind: 'exact'`，复用 DSH Web 浏览器登录态）**：`/plugins/session-bridge/admin/config` 与 `/plugins/session-bridge/admin/logs` 仅面向已登录 DSH Web 界面的浏览器同源请求开放，负责脱敏配置读取、配置热保存、只读日志与实时状态查询。
 - **外部桥接路由（`kind: 'prefix'`，`auth: 'anonymous'` + Bearer Token 校验）**：`/plugins/session-bridge` 下的 6 条接口采用恒定时间 SHA-256 摘要比对校验令牌。即使外部调用方持有 HTTP Bridge Token，也无法访问 `/admin/*` 接口或修改 Telegram 配置。
 - **密钥保护与运行边界**：本地配置文件权限强制 `0600`；设置页表单、管理接口返回及内存日志均自动掩码或替换为 `[REDACTED]`。请仅在可信网络内启用外部桥接，勿将未加密监听端口直接暴露至公网。
 
 ## 设计文档
 
-- [ADR-0001：统一远程控制与会话桥接分层架构](./docs/adr/0001-unified-remote-architecture.md)
 - [分层架构与模块设计](./docs/architecture.md)
 - [HTTP Bridge 接口契约](./docs/http-api.md)
-- [里程碑与任务清单（ROADMAP）](./ROADMAP.md)
