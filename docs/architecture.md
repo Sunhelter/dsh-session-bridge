@@ -28,7 +28,8 @@ dsh-session-bridge/
 │       └── telegram/             # 面向移动端人工交互的 Telegram 适配器
 │           ├── index.js          # 长轮询主循环、热重启与适配器状态报告
 │           ├── api.js            # Bot API 调用、HTTP CONNECT 代理隧道与 429 退避
-│           ├── commands.js       # 斜杠命令、回调按钮、提问卡片与定时任务推送
+│           ├── cards.js          # 提问卡片交互、多题流转与多端同步清理
+│           ├── commands.js       # 斜杠命令、分页回调与普通文本入口
 │           ├── outbox.js         # 纯文本清洗、边界分段与流式消息编辑节流
 │           └── state.js          # chat 会话绑定与更新偏移量持久化（state.json）
 └── docs/

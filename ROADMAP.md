@@ -19,7 +19,7 @@
 - [x] 实现 `user-questions/request` 统一提问仲裁器（`src/core/questions.js`）
 - [x] 为纯逻辑模块补齐 Node 原生单元测试（`node --test`）
 
-## M3：HTTP Bridge 闭环适配器（`src/adapters/http/`，当前）
+## M3：HTTP Bridge 闭环适配器（`src/adapters/http/`）
 
 - [x] 按 [`docs/http-api.md`](./docs/http-api.md) 实现 6 条外部接口与 Bearer Token 鉴权
 - [x] 兼容旧版 `GET /workspaces` 与 `POST /sessions` 路径及旧版配置结构
@@ -28,13 +28,13 @@
 
 ## M4：Telegram 遥控适配器重写（`src/adapters/telegram/`）
 
-- [ ] 精简重写 Bot API 传输层与 HTTP CONNECT 代理隧道（`api.js`）
-- [ ] 实现纯文本清洗与流式分段输出（`outbox.js`）
-- [ ] 实现 chat 绑定与偏移量持久化（`state.js`）
-- [ ] 接入底座事件流与提问仲裁器，实现命令菜单、分页按钮、模型切换与定时任务推送（`commands.js`）
-- [ ] 真机验证全部 Telegram 遥控功能无回归，并验证与 HTTP 适配器并发运行互不冲突
+- [x] 精简重写 Bot API 传输层与 HTTP CONNECT 代理隧道（`api.js`）
+- [x] 实现纯文本清洗与流式分段输出（`outbox.js`）
+- [x] 实现 chat 绑定与偏移量持久化（`state.js`）
+- [x] 接入底座事件流与提问仲裁器，实现命令菜单、分页按钮、模型切换与定时任务推送（`cards.js`、`commands.js`、`index.js`）
+- [x] 真机验证全部 Telegram 遥控功能无回归，并验证与 HTTP 适配器并发运行互不冲突
 
-## M5：统一 Web 设置页与收口发布
+## M5：统一 Web 设置页与收口发布（当前）
 
 - [ ] 实现双分区 Web 设置页（`client.js`、`locale/{zh,en}.json`、`icon.svg`）与同源管理路由（`admin/config`、`admin/logs`）
 - [ ] 完成配置热保存生效、密钥掩码与只读日志窗口真机验收

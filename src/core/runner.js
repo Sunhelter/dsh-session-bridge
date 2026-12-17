@@ -100,19 +100,25 @@ export class SessionRunner {
       const attempt = state.attempts.get(key) ?? { text: '', hasToolCall: false, revision: frame.revision }
       if (!state.attempts.has(key)) state.attempts.set(key, attempt)
       if (frame.revision !== undefined) attempt.revision = frame.revision
-      if (chunk.type === 'tool-call-delta' || (chunk.type === 'block-start' && chunk.blockType === 'tool-call')) attempt.hasToolCall = true
-      else if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+      if (chunk.type === 'tool-call-delta' || (chunk.type === 'block-start' && chunk.blockType === 'tool-call')) {
+        if (!attempt.hasToolCall) {
+          attempt.hasToolCall = true
+          this.#emit({ type: 'attempt-tool-call', sessionId, turnId: state.turnId, attemptId: frame.attemptId, ownerAdapter: state.ownerAdapter })
+        }
+      } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+        this.#emit({ type: 'reasoning-delta', sessionId, turnId: state.turnId, attemptId: frame.attemptId, delta: chunk.text, ownerAdapter: state.ownerAdapter })
+      } else if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
         attempt.text += chunk.text
         state.updatedAt = nowIso()
-        this.#emit({ type: 'text-delta', sessionId, turnId: state.turnId, attemptId: frame.attemptId, delta: chunk.text, text: attempt.text, ownerAdapter: state.ownerAdapter })
+        this.#emit({ type: 'text-delta', sessionId, turnId: state.turnId, attemptId: frame.attemptId, delta: chunk.text, text: attempt.text, hasToolCall: attempt.hasToolCall, ownerAdapter: state.ownerAdapter })
       }
     } else if (frame.type === 'end') {
       const attempt = state.attempts.get(key) ?? { text: '', hasToolCall: false }
       const out = frame.outcome
-      if (((out?.kind === 'committed' && out?.eventType === 'assistant/message') || out?.kind === 'abandoned') && !attempt.hasToolCall) {
-        if (attempt.text !== '' || state.reply === '') state.reply = attempt.text
+      if ((out?.kind === 'committed' && out?.eventType === 'assistant/message') || out?.kind === 'abandoned') {
+        if (!attempt.hasToolCall && (attempt.text !== '' || state.reply === '')) state.reply = attempt.text
         state.updatedAt = nowIso()
-        this.#emit({ type: 'assistant-attempt-end', sessionId, turnId: state.turnId, attemptId: frame.attemptId, text: attempt.text })
+        this.#emit({ type: 'assistant-attempt-end', sessionId, turnId: state.turnId, attemptId: frame.attemptId, text: attempt.text, hasToolCall: attempt.hasToolCall, outcome: out ?? null, ownerAdapter: state.ownerAdapter })
       }
       state.attempts.delete(key)
     }
@@ -141,6 +147,8 @@ export class SessionRunner {
       else resetTurn(state, false)
       state.updatedAt = nowIso()
       this.#emit({ type: 'turn-start', sessionId, turnId: state.turnId, ownerAdapter: state.ownerAdapter })
+    } else if (event.type === 'step/start') {
+      this.#emit({ type: 'step-start', sessionId, turnId: state.turnId, step: data.step, ownerAdapter: state.ownerAdapter })
     } else if (event.type === 'user/message' && data.source?.kind === 'schedule') {
       state.updatedAt = nowIso()
       this.#emit({ type: 'schedule-triggered', sessionId, turnId: state.turnId, text: extractTextFromContent(data.content ?? data.message?.content) })
@@ -167,14 +175,11 @@ export class SessionRunner {
       state.pendingQuestion = null
       state.updatedAt = nowIso()
       this.#notifyWaiters(sessionId)
-      this.#emit({ type: 'turn-end', sessionId, turnId: state.turnId, status: state.status, reply: state.reply, error: state.error, ownerAdapter: state.ownerAdapter })
+      this.#emit({ type: 'turn-end', sessionId, turnId: state.turnId, status: state.status, reply: state.reply, error: state.error, reason: data.reason ?? null, ownerAdapter: state.ownerAdapter })
     }
   }
 
-  /**
-   * 启动宿主全局事件监听并返回幂等清理函数
-   * @returns {() => void} 清理函数。
-   */
+  /** 启动宿主全局事件监听并返回幂等清理函数。 */
   start() {
     if (this.#disposeFn) return this.#disposeFn
     if (typeof this.#ctx?.on === 'function') {
@@ -187,7 +192,7 @@ export class SessionRunner {
     return this.#disposeFn
   }
 
-  /** 注销全部宿主监听、清理等待定时器并清空观察者 */
+  /** 注销全部宿主监听、清理等待定时器并清空观察者。 */
   dispose() {
     this.#epoch += 1
     this.#disposeFn = null
@@ -199,22 +204,14 @@ export class SessionRunner {
     this.#listeners.clear()
   }
 
-  /**
-   * 注册事件观察者以接收增量输出与回合状态广播
-   * @param {(event: object) => void} listener 观察者回调函数。
-   * @returns {() => void} 取消订阅函数。
-   */
+  /** 注册事件观察者以接收增量输出与回合状态广播，返回取消订阅函数。 */
   subscribe(listener) {
     if (typeof listener !== 'function') return () => {}
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
   }
 
-  /**
-   * 获取指定会话的内存状态快照副本
-   * @param {string} sessionId 会话标识。
-   * @returns {object | null} 快照副本或 null。
-   */
+  /** 获取指定会话的内存状态快照副本。 */
   getSnapshot(sessionId) {
     const id = trimId(sessionId)
     const state = id ? this.#states.get(id) : undefined

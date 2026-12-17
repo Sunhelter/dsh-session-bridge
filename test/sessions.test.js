@@ -12,6 +12,7 @@ import {
   getSessionMetadata,
   getWorkspace,
   listWorkspaces,
+  listWorkspaceSessions,
   readSessionHistory,
   sessionExists,
 } from '../src/core/sessions.js'
@@ -362,5 +363,37 @@ describe('readSessionHistory 与 createUserMessage', () => {
     assert.equal(msg.role, 'user')
     assert.deepEqual(msg.content, [{ type: 'text', text: '测试内容' }])
     assert.deepEqual(msg.source, { kind: 'user' })
+  })
+})
+
+describe('listWorkspaceSessions', () => {
+  it('过滤归档与空白会话并按更新时间倒序返回标题', async () => {
+    const ctx = createMockCtx({
+      workspaceRegistry: {
+        archivedSessionIds: ['s-arch'],
+        get: (id) => (id === 'w-1' ? { id: 'w-1', sessionIds: ['s-old', 's-blank', 's-arch', 's-new'] } : undefined),
+      },
+      sessionPersistence: {
+        list: async () => [
+          { header: { id: 's-old', createdAt: 1000 } },
+          { header: { id: 's-blank', createdAt: 3000 } },
+          { header: { id: 's-arch', createdAt: 4000 } },
+          { header: { id: 's-new', createdAt: 2000 } },
+        ],
+      },
+      sessionProjections: {
+        getProjectionsFromCache: (header) => {
+          if (header.id === 's-blank') return { values: { sessionListMetadata: { blank: true } } }
+          if (header.id === 's-old') return { values: { title: '旧会话', sessionListMetadata: { lastPromptAt: 1500 } } }
+          if (header.id === 's-new') return { values: { title: '新会话', sessionListMetadata: { lastPromptAt: 5000 } } }
+          return { values: {} }
+        },
+      },
+    })
+    assert.deepEqual(await listWorkspaceSessions(ctx, 'w-1'), [
+      { id: 's-new', title: '新会话', updatedAt: 5000 },
+      { id: 's-old', title: '旧会话', updatedAt: 1500 },
+    ])
+    assert.deepEqual(await listWorkspaceSessions(ctx, 'missing'), [])
   })
 })

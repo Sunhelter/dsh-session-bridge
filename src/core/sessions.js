@@ -21,22 +21,27 @@ function isNotFoundError(error) {
   return /not found|enoent|不存在/i.test(String(error.message ?? error))
 }
 
-/** 从投影缓存中读取指定键，未命中时回退至低版本兼容读取。 */
-function readProjectionFromCache(projections, header, key) {
-  if (typeof projections?.getProjectionsFromCache !== 'function' || !header) return undefined
+/** 从投影缓存中批量读取指定键，缺失键时回退至低版本兼容读取。 */
+function readProjectionsFromCache(projections, header, keys) {
+  if (typeof projections?.getProjectionsFromCache !== 'function' || !header) return {}
+  let first = {}
   try {
-    const first = projections.getProjectionsFromCache(header, [key])?.values?.[key]
-    if (first !== undefined) return first
+    const values = projections.getProjectionsFromCache(header, keys)?.values
+    if (values && typeof values === 'object') first = values
   } catch {
     // 格式版本不匹配时继续尝试低版本兼容读取。
   }
+  if (keys.every((key) => first[key] !== undefined)) return first
   try {
-    return projections.getProjectionsFromCache(header, [key], {
-      acceptLowerFormatVersion: true,
-    })?.values?.[key]
+    const fallback = projections.getProjectionsFromCache(header, keys, { acceptLowerFormatVersion: true })?.values
+    return fallback && typeof fallback === 'object' ? { ...fallback, ...first } : first
   } catch {
-    return undefined
+    return first
   }
+}
+
+function readProjectionFromCache(projections, header, key) {
+  return readProjectionsFromCache(projections, header, [key])[key]
 }
 
 /** 通过持久化服务的 `stat` 或 `list` 接口读取会话头信息。 */
@@ -118,42 +123,64 @@ export function getWorkspace(ctx, workspaceId) {
   return ctx?.get?.('workspaceRegistry')?.get?.(workspaceId)
 }
 
-/**
- * 查找指定工作区下首个未归档的空白会话
- * @param {object} ctx 宿主上下文。
- * @param {string} workspaceId 工作区标识。
- * @returns {Promise<string | undefined>} 可复用的会话标识或 undefined。
- */
-export async function findReusableBlankSession(ctx, workspaceId) {
+function extractWorkspaceSessionInputs(ctx, workspaceId) {
   const registry = ctx?.get?.('workspaceRegistry')
-  const workspace = registry?.get?.(workspaceId)
   const persistence = ctx?.get?.('sessionPersistence')
   const projections = ctx?.get?.('sessionProjections')
-  if (
-    !workspace ||
-    typeof persistence?.list !== 'function' ||
-    typeof projections?.getProjectionsFromCache !== 'function'
-  ) {
-    return undefined
-  }
+  const workspace = typeof workspaceId === 'string' && workspaceId.trim() !== '' ? registry?.get?.(workspaceId.trim()) : undefined
+  return { registry, persistence, projections, workspace }
+}
 
+/** 查找指定工作区下首个未归档的空白会话。 */
+export async function findReusableBlankSession(ctx, workspaceId) {
+  const { registry, persistence, projections, workspace } = extractWorkspaceSessionInputs(ctx, workspaceId)
+  if (!workspace || typeof persistence?.list !== 'function' || typeof projections?.getProjectionsFromCache !== 'function') return undefined
   const archived = new Set(registry.archivedSessionIds ?? [])
   const members = new Set(workspace.sessionIds ?? [])
   let snapshots
-  try {
-    snapshots = await persistence.list()
-  } catch {
-    return undefined
-  }
-  if (!Array.isArray(snapshots)) return undefined
-
-  for (const entry of snapshots) {
+  try { snapshots = await persistence.list() } catch { return undefined }
+  for (const entry of Array.isArray(snapshots) ? snapshots : []) {
     const header = entry?.header ?? entry
     if (!header?.id || archived.has(header.id) || !members.has(header.id)) continue
-    const metadata = readProjectionFromCache(projections, header, 'sessionListMetadata')
-    if (metadata?.blank === true) return header.id
+    if (readProjectionFromCache(projections, header, 'sessionListMetadata')?.blank === true) return header.id
   }
   return undefined
+}
+
+/** 列出指定工作区下非归档且非空白的会话并按更新时间倒序排列。 */
+export async function listWorkspaceSessions(ctx, workspaceId) {
+  const { registry, persistence, projections, workspace } = extractWorkspaceSessionInputs(ctx, workspaceId)
+  if (!registry || typeof persistence?.list !== 'function') {
+    throw createServiceError('当前部署未提供会话列表所需服务', 503, 'SERVICE_UNAVAILABLE')
+  }
+  if (!workspace) return []
+  const snapshots = await persistence.list()
+  const headers = new Map()
+  for (const entry of Array.isArray(snapshots) ? snapshots : []) {
+    const header = entry?.header ?? entry
+    if (header?.id) headers.set(header.id, header)
+  }
+  const archived = new Set(registry.archivedSessionIds ?? [])
+  const sessions = []
+  for (const sessionId of workspace.sessionIds ?? []) {
+    if (archived.has(sessionId)) continue
+    const header = headers.get(sessionId)
+    if (!header) continue
+    const values = readProjectionsFromCache(projections, header, ['title', 'sessionListMetadata'])
+    const metadata = values.sessionListMetadata
+    if (metadata?.blank === true) continue
+    const rawTitle = typeof values.title === 'string' && values.title.trim() ? values.title.trim() : header.title
+    const title = typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim() : header.id
+    const lastPrompt = Number(metadata?.lastPromptAt)
+    const createdAt = Number(header.createdAt)
+    const updatedAt = Number.isFinite(lastPrompt) && lastPrompt > 0
+      ? Math.max(Number.isFinite(createdAt) ? createdAt : 0, lastPrompt)
+      : (Number.isFinite(createdAt) ? createdAt : (header.updatedAt ?? 0))
+    sessions.push({ id: header.id, title, updatedAt })
+  }
+  const toMs = (v) => (typeof v === 'number' ? v : Date.parse(String(v || '')) || 0)
+  sessions.sort((a, b) => toMs(b.updatedAt) - toMs(a.updatedAt))
+  return sessions
 }
 
 /**
@@ -311,65 +338,41 @@ export function extractLastAssistantReply(eventsOrMessages) {
  */
 export async function readSessionHistory(ctx, sessionId) {
   if (typeof sessionId !== 'string' || sessionId.trim() === '') return null
-
   const hotSession = ctx?.get?.('sessions')?.get?.(sessionId) ?? ctx?.get?.('agents')?.get?.(sessionId)?.session
   if (hotSession) {
     const rawEvents = typeof hotSession.readEvents === 'function' ? await hotSession.readEvents() : []
     const events = Array.isArray(rawEvents) ? rawEvents : (rawEvents?.events ?? [])
-    const messages =
-      typeof hotSession.deriveMessages === 'function'
-        ? ((await hotSession.deriveMessages()) ?? [])
-        : deriveMessagesFromEvents(events)
+    const messages = typeof hotSession.deriveMessages === 'function' ? ((await hotSession.deriveMessages()) ?? []) : deriveMessagesFromEvents(events)
     return buildHistorySnapshot(sessionId, hotSession.header ?? null, events, messages)
   }
-
   const sessionQuery = ctx?.get?.('sessionQuery')
   if (typeof sessionQuery?.readSession === 'function') {
     try {
       const queried = await sessionQuery.readSession(sessionId)
       if (queried) {
         const session = queried.session ?? null
-        const rawEvents =
-          queried.events ?? (typeof session?.readEvents === 'function' ? await session.readEvents() : [])
+        const rawEvents = queried.events ?? (typeof session?.readEvents === 'function' ? await session.readEvents() : [])
         const events = Array.isArray(rawEvents) ? rawEvents : []
-        const messages =
-          typeof session?.deriveMessages === 'function'
-            ? ((await session.deriveMessages()) ?? [])
-            : deriveMessagesFromEvents(events)
+        const messages = typeof session?.deriveMessages === 'function' ? ((await session.deriveMessages()) ?? []) : deriveMessagesFromEvents(events)
         return buildHistorySnapshot(sessionId, queried.header ?? session?.header ?? null, events, messages)
       }
     } catch (error) {
       if (!isNotFoundError(error)) throw error
     }
   }
-
   const persistence = ctx?.get?.('sessionPersistence')
   if (typeof persistence?.stat !== 'function' || typeof persistence?.open !== 'function') return null
   const header = await readSessionHeader(persistence, sessionId)
   if (!header) return null
-
   let handle
-  try {
-    handle = await persistence.open(sessionId, 'read')
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw error
-  }
+  try { handle = await persistence.open(sessionId, 'read') }
+  catch (error) { if (isNotFoundError(error)) return null; throw error }
   if (!handle) return null
-
   let readResult
-  try {
-    readResult = await handle.read()
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw error
-  } finally {
-    await handle.close()
-  }
-
-  const events = Array.isArray(readResult)
-    ? readResult
-    : (Array.isArray(readResult?.events) ? readResult.events : [])
+  try { readResult = await handle.read() }
+  catch (error) { if (isNotFoundError(error)) return null; throw error }
+  finally { await handle.close() }
+  const events = Array.isArray(readResult) ? readResult : (Array.isArray(readResult?.events) ? readResult.events : [])
   const messages = Array.isArray(readResult?.messages) ? readResult.messages : deriveMessagesFromEvents(events)
   return buildHistorySnapshot(sessionId, header, events, messages)
 }

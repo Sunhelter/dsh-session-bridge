@@ -249,7 +249,11 @@ describe('QuestionArbiter 归属仲裁与应答流转', () => {
   it('支持 AbortSignal 取消、同会话新提问替换与 dispose 统一拒绝', async () => {
     const ctx = createMockCtx()
     const runner = createSessionRunner(ctx)
-    const arbiter = createQuestionArbiter(ctx, { runner })
+    const closed = []
+    const arbiter = createQuestionArbiter(ctx, {
+      runner,
+      onQuestionClosed: (info) => closed.push(info),
+    })
     arbiter.start()
 
     const preAborted = new AbortController()
@@ -279,5 +283,10 @@ describe('QuestionArbiter 归属仲裁与应答流转', () => {
     arbiter.dispose()
     await assert.rejects(() => second, (err) => err.code === 'ARBITER_DISPOSED')
     assert.equal(arbiter.listPendingQuestions().length, 0)
+    assert.deepEqual(closed.map((item) => [item.questionId, item.reason]), [
+      ['q-abort', 'aborted'],
+      ['q-old', 'cancelled'],
+      ['q-new', 'disposed'],
+    ])
   })
 })

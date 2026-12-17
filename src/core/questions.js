@@ -127,6 +127,7 @@ export class QuestionArbiter {
   #runner
   #isTelegramActive
   #onTelegramQuestion
+  #onQuestionClosed
   #logger
   #pending = new Map()
   #disposeListener = null
@@ -135,14 +136,24 @@ export class QuestionArbiter {
   /**
    * 初始化提问仲裁器实例
    * @param {object} ctx 宿主上下文。
-   * @param {{ runner?: object, isTelegramActive?: () => boolean, onTelegramQuestion?: (payload: object) => unknown, logger?: object }} [options] 仲裁器配置项。
+   * @param {{ runner?: object, isTelegramActive?: () => boolean, onTelegramQuestion?: (payload: object) => unknown, onQuestionClosed?: (info: object) => unknown, logger?: object }} [options] 仲裁器配置项。
    */
-  constructor(ctx, { runner, isTelegramActive, onTelegramQuestion, logger } = {}) {
+  constructor(ctx, { runner, isTelegramActive, onTelegramQuestion, onQuestionClosed, logger } = {}) {
     this.#ctx = ctx
     this.#runner = runner
     this.#isTelegramActive = typeof isTelegramActive === 'function' ? isTelegramActive : undefined
     this.#onTelegramQuestion = typeof onTelegramQuestion === 'function' ? onTelegramQuestion : undefined
+    this.#onQuestionClosed = typeof onQuestionClosed === 'function' ? onQuestionClosed : undefined
     this.#logger = logger
+  }
+
+  #emitClosed(sessionId, questionId, reason) {
+    if (!this.#onQuestionClosed) return
+    try {
+      this.#onQuestionClosed({ sessionId, questionId, reason })
+    } catch (error) {
+      this.#logger?.warn?.('提问关闭回调执行失败', error)
+    }
   }
 
   #resolveTarget(sessionId) {
@@ -205,6 +216,7 @@ export class QuestionArbiter {
           if (this.#runner?.getSnapshot?.(sessionId)?.status === 'waiting_question') {
             this.#runner?.clearWaitingQuestion?.(sessionId, 'running')
           }
+          this.#emitClosed(sessionId, questionId, 'aborted')
           reject(createQuestionError('提问已取消', 499, 'ABORTED'))
         }
         signal.addEventListener('abort', onAbort, { once: true })
@@ -267,6 +279,7 @@ export class QuestionArbiter {
     entry.cleanupAbort()
     this.#runner?.clearWaitingQuestion?.(sessionId, 'running')
     entry.resolve(hostAnswer)
+    this.#emitClosed(sessionId, entry.questionId, 'answered')
 
     return {
       sessionId,
@@ -292,6 +305,7 @@ export class QuestionArbiter {
     const err = reason instanceof Error
       ? reason
       : createQuestionError(typeof reason === 'string' && reason !== '' ? reason : '提问已取消', 409, 'QUESTION_CANCELLED')
+    this.#emitClosed(sessionId, entry.questionId, 'cancelled')
     entry.reject(err)
     return true
   }
@@ -337,6 +351,7 @@ export class QuestionArbiter {
       if (this.#runner?.getSnapshot?.(entry.sessionId)?.status === 'waiting_question') {
         this.#runner?.clearWaitingQuestion?.(entry.sessionId, 'running')
       }
+      this.#emitClosed(entry.sessionId, entry.questionId, 'disposed')
       entry.reject(createQuestionError('提问仲裁器已停止', 503, 'ARBITER_DISPOSED'))
     }
   }
