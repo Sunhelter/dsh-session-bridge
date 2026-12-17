@@ -2,7 +2,7 @@
 
 本项目按自底向上顺序分阶段完成架构重写与双适配器合并（ADR-0001）。每个里程碑独立验证后再推进下一阶段。
 
-## M1：文档与规范基线（当前）
+## M1：文档与规范基线
 
 - [x] 定稿架构决策记录 [`docs/adr/0001-unified-remote-architecture.md`](./docs/adr/0001-unified-remote-architecture.md)
 - [x] 定稿分层架构设计 [`docs/architecture.md`](./docs/architecture.md)
@@ -11,15 +11,15 @@
 
 ## M2：共享宿主底座（`src/core/`）
 
-- [ ] 实现分层配置解析、脱敏展示与原子持久化（`src/core/config.js`）
-- [ ] 实现环形内存日志缓冲（`src/core/logbuffer.js`）
-- [ ] 实现工作区、会话查询、新建、空白复用与历史消息读取（`src/core/sessions.js`）
-- [ ] 实现模型目录读取与会话模型切换（`src/core/models.js`）
-- [ ] 实现回合状态机、全局事件聚合与长轮询等待器（`src/core/runner.js`）
-- [ ] 实现 `user-questions/request` 统一提问仲裁器（`src/core/questions.js`）
-- [ ] 为纯逻辑模块补齐 Node 原生单元测试（`node --test`）
+- [x] 实现分层配置解析、脱敏展示与原子持久化（`src/core/config.js`）
+- [x] 实现环形内存日志缓冲（`src/core/logbuffer.js`）
+- [x] 实现工作区、会话查询、新建、空白复用与历史消息读取（`src/core/sessions.js`）
+- [x] 实现模型目录读取与会话模型切换（`src/core/models.js`）
+- [x] 实现回合状态机、全局事件聚合与长轮询等待器（`src/core/runner.js`）
+- [x] 实现 `user-questions/request` 统一提问仲裁器（`src/core/questions.js`）
+- [x] 为纯逻辑模块补齐 Node 原生单元测试（`node --test`）
 
-## M3：HTTP Bridge 闭环适配器（`src/adapters/http/`）
+## M3：HTTP Bridge 闭环适配器（`src/adapters/http/`，当前）
 
 - [ ] 按 [`docs/http-api.md`](./docs/http-api.md) 实现 6 条外部接口与 Bearer Token 鉴权
 - [ ] 兼容旧版 `GET /workspaces` 与 `POST /sessions` 路径及旧版配置结构

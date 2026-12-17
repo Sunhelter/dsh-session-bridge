@@ -8,7 +8,7 @@ HTTP 适配器为外部 Agent 与自动化脚本提供面向回合（turn）的�
 - **鉴权**：全部接口必须携带 `Authorization: Bearer <token>` 请求头。
   - 未启用或未配置 `http.token` 时，统一返回 `503 Service Unavailable`。
   - Token 缺失或错误时，返回 `401 Unauthorized` 并附 `WWW-Authenticate: Bearer`。
-- **请求体编码与上限**：`POST` 接口请求体为 UTF-8 JSON 对象，单次请求体上限为 **256 KiB**；`message` 字段上限为 **200,000 字符**。
+- **请求体编码与上限**：`POST` 接口请求体为 UTF-8 JSON 对象，单次请求体上限为 **256 KiB**；`message` 字段上限为 **60,000 字符**。
 - **响应格式**：均为 UTF-8 JSON，成功含 `"ok": true`，失败含 `"ok": false, "error": "<原因>"`。
 - **示例地址**：下文示例使用 `http://127.0.0.1:3080`，部署于反向代理后可替换为对应 HTTPS 地址。
 
@@ -123,7 +123,7 @@ HTTP 适配器为外部 Agent 与自动化脚本提供面向回合（turn）的�
 
 `GET /plugins/session-bridge/sessions/{sessionId}?wait=30&turnId=1`
 
-读取指定会话的当前状态、聚合后的完整 Markdown 回复正文与挂起提问信息。
+读取指定会话的当前状态、聚合后的完整 Markdown 回复正文与挂起提问信息。若会话不在内存状态机中但存在于持久化存储，将回退读取历史末轮助手回复并返回 `status: "idle"`。
 
 **查询参数**：
 
@@ -173,7 +173,7 @@ HTTP 适配器为外部 Agent 与自动化脚本提供面向回合（turn）的�
 
 `POST /plugins/session-bridge/sessions/{sessionId}/messages`
 
-向既有会话追加新一轮消息（用于审阅打回、补充上下文或继续下一步任务）。会话若已休眠则自动拉活。
+向既有会话追加新一轮消息（用于审阅打回、补充上下文或继续下一步任务）。会话若已休眠则自动拉活；成功续发时会将该会话的 `ownerAdapter` 切换为 `"http"`。若会话当前处于 `waiting_question` 状态，将返回 `409`。
 
 **请求体**：
 
@@ -211,7 +211,7 @@ HTTP 适配器为外部 Agent 与自动化脚本提供面向回合（turn）的�
 
 `POST /plugins/session-bridge/sessions/{sessionId}/answer`
 
-回应 `GET .../sessions/{sessionId}` 返回的 `pendingQuestion`，解除模型阻塞并继续当前回合执行。
+回应 `GET .../sessions/{sessionId}` 返回的 `pendingQuestion`，解除模型阻塞并继续当前回合执行。当题目设置 `multiSelect: true` 时，`answers[id]` 支持传入字符串数组（或单字符串），其中未命中预设 `options` 的非空值将作为自定义文本提交。
 
 **请求体**：
 

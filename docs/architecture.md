@@ -74,7 +74,7 @@ dsh-session-bridge/
 
 以 `{ global: true, prepend: true }` 监听 `user-questions/request`，按以下优先级裁决归属：
 
-1. **活跃 Web 客户端优先**：若 `typertGateway` 显示该会话当前正由 Web 浏览器打开，直接调用 `next()` 交由网页端处理。
+1. **活跃 Web 客户端优先**：若 `typertGateway.hasLiveClient()` 为 `true`，先调用 `next()` 试探在线 Web 客户端处理；若当前浏览器未打开该会话，宿主会抛出 `NO_PROVIDER`，仲裁器捕获后继续由桥接层接管。
 2. **会话归属适配器承接**：
    - 若会话由 `http` 适配器托管（`ownerAdapter === 'http'`），挂起提问并更新回合状态为 `waiting_question`，唤醒 HTTP 长轮询等待方；调用方通过 `POST .../answer` 提交答案后解除阻塞。
    - 若会话由 `telegram` 适配器绑定（`ownerAdapter === 'telegram'`），向对应 chat 渲染选项卡片并等待回调作答。
@@ -125,8 +125,8 @@ DSH `webServer.register` 支持 `exact`（精确路径）与 `prefix`（最长�
 
 - `webServer.register`（`exact` / `prefix`、`auth: 'anonymous'` 与默认 Web 鉴权）
 - `agents.get`、`agents.resume`、`agent.status`、`agent.steer`、`agent.followup`
-- `sessionController.create`（支持 `{ workspaceId }`、`{ cwd }` 与可选 `{ sessionId }`）
+- `sessionController.create`（支持 `{ workspaceId }`、`{ cwd }` 与可选 `{ sessionId }`）、`sessionController.resolveAgent`、`sessionController.selectModel`
 - `workspaceRegistry.list`、`workspaceRegistry.get`、`sessionIds`、`archivedSessionIds`
-- `sessionPersistence.list`、`sessionProjections.getProjectionsFromCache` / `sessionProjectionCache`
-- `agentDefaultModel.currentSelection`、`settings`、`typertGateway`
+- `sessionPersistence.list`、`sessionPersistence.stat`、`sessionPersistence.open`、`sessionQuery.readSession`、`sessionProjections.getProjections`、`sessionProjections.getProjectionsFromCache`
+- `modelController.catalog`、`llm`（回退目录读取）、`agentDefaultModel.currentSelection`、`settings`、`typertGateway.hasLiveClient`
 - 全局事件：`agent/assistant-stream`、`agent/error`、`session/event`、`user-questions/request`
