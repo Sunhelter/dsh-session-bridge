@@ -14,11 +14,9 @@ window.__ModuleLoader__.load({
     const STYLE_TEXT = [
       '.sb-wrap { display: flex; flex-direction: column; gap: 16px; max-width: 680px; color: var(--dsw-alias-label-primary, inherit); }',
       '.sb-head, .sb-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }',
-      '.sb-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
-      '.sb-sub { margin: 0; font-size: 13px; color: var(--dsw-alias-label-secondary, #6b7280); }',
+      '.sb-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary, inherit); } .sb-sub { margin: 0; font-size: 13px; color: var(--dsw-alias-label-secondary, #6b7280); }',
       '.sb-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.25)); background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,0.04)); }',
-      '.sb-card-head, .sb-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }',
-      '.sb-actions { justify-content: flex-start; }',
+      '.sb-card-head, .sb-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; } .sb-actions { justify-content: flex-start; }',
       '.sb-card-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
       '.sb-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.3)); color: var(--dsw-alias-label-secondary, #6b7280); }',
       '.sb-badge.is-on, .sb-msg.is-ok { color: var(--dsw-alias-state-success-primary, #16a34a); border-color: var(--dsw-alias-state-success-primary, #16a34a); }',
@@ -27,10 +25,9 @@ window.__ModuleLoader__.load({
       '.sb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }',
       '.sb-label { font-weight: 500; color: var(--dsw-alias-label-primary, inherit); } .sb-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }',
       '.sb-input { width: 100%; height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.35)); background: var(--dsw-alias-bg-base, transparent); color: var(--dsw-alias-label-primary, inherit); font-size: 13px; }',
-      '.sb-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary, #2563eb); }',
-      '.sb-hint { font-size: 12px; color: var(--dsw-alias-label-secondary, #6b7280); } .sb-err-text { font-size: 12px; word-break: break-word; } .sb-msg { font-size: 13px; }',
+      '.sb-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary, #2563eb); } .sb-hint { font-size: 12px; color: var(--dsw-alias-label-secondary, #6b7280); }',
+      '.sb-err-text { font-size: 12px; word-break: break-word; } .sb-msg { font-size: 13px; } .sb-btn:disabled { opacity: 0.6; cursor: not-allowed; }',
       '.sb-btn { height: 34px; padding: 0 16px; border-radius: 8px; border: none; background: var(--dsw-alias-brand-primary, #2563eb); color: var(--dsw-alias-label-primary-foreground, #ffffff); font-size: 13px; font-weight: 500; cursor: pointer; }',
-      '.sb-btn:disabled { opacity: 0.6; cursor: not-allowed; }',
       '.sb-btn-ghost { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.35)); background: transparent; color: var(--dsw-alias-label-primary, inherit); font-size: 12px; cursor: pointer; }',
       '.sb-logs { max-height: 260px; min-height: 90px; overflow: auto; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.25)); background: var(--dsw-alias-bg-base, rgba(0,0,0,0.04)); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-secondary, inherit); }',
       '.sb-log-line { white-space: pre-wrap; word-break: break-word; padding: 2px 0; }',
@@ -71,9 +68,12 @@ window.__ModuleLoader__.load({
       tgTokenSaved: '已保存 {token}，留空保持不变',
       tgAllowedLabel: '允许的用户 ID',
       tgAllowedPlaceholder: '多个数字 ID 用逗号或空格分隔',
-      tgUseProxy: '启用代理（留空代理地址时自动继承进程代理）',
+      tgProxyModeLabel: '代理模式',
+      tgProxyDirect: '直接连接',
+      tgProxySystem: '跟随系统',
+      tgProxyManual: '手工配置',
       tgProxyLabel: 'HTTP 代理地址',
-      tgProxyPlaceholder: '例如 http://127.0.0.1:7890（留空继承进程代理）',
+      tgProxyPlaceholder: '例如 http://127.0.0.1:7890',
       tgPollLabel: '长轮询超时（1–60 秒）',
       tgMaxLenLabel: '单条消息上限（500–4096 字符）',
       logsTitle: '运行日志',
@@ -118,9 +118,12 @@ window.__ModuleLoader__.load({
       tgTokenSaved: 'Saved {token}, leave blank to keep',
       tgAllowedLabel: 'Allowed User IDs',
       tgAllowedPlaceholder: 'Numeric IDs separated by commas or spaces',
-      tgUseProxy: 'Use proxy (inherits process proxy when URL is blank)',
+      tgProxyModeLabel: 'Proxy Mode',
+      tgProxyDirect: 'Direct Connection',
+      tgProxySystem: 'Follow System',
+      tgProxyManual: 'Manual',
       tgProxyLabel: 'HTTP Proxy URL',
-      tgProxyPlaceholder: 'e.g. http://127.0.0.1:7890 (blank inherits process proxy)',
+      tgProxyPlaceholder: 'e.g. http://127.0.0.1:7890',
       tgPollLabel: 'Long Poll Timeout (1–60 s)',
       tgMaxLenLabel: 'Max Message Length (500–4096 chars)',
       logsTitle: 'Runtime Logs',
@@ -181,13 +184,8 @@ window.__ModuleLoader__.load({
     }
 
     function SectionIcon() {
-      return h(
-        'svg',
-        { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'currentColor', 'aria-hidden': true },
-        h('path', {
-          d: 'M7 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm10 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM7 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm10 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM9.5 7.25h5v1.5h-5v-1.5Zm0 8h5v1.5h-5v-1.5ZM11.25 9.5h1.5v5h-1.5v-5Z',
-        }),
-      )
+      return h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'currentColor', 'aria-hidden': true },
+        h('path', { d: 'M7 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm10 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM7 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm10 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM9.5 7.25h5v1.5h-5v-1.5Zm0 8h5v1.5h-5v-1.5ZM11.25 9.5h1.5v5h-1.5v-5Z' }))
     }
 
     const checkRow = (label, checked, onChange) => h(
@@ -218,7 +216,7 @@ window.__ModuleLoader__.load({
       const [tgToken, setTgToken] = useState('')
       const [clearTgToken, setClearTgToken] = useState(false)
       const [allowedIds, setAllowedIds] = useState('')
-      const [tgUseProxy, setTgUseProxy] = useState(true)
+      const [tgProxyMode, setTgProxyMode] = useState('system')
       const [proxy, setProxy] = useState('')
       const [pollTimeout, setPollTimeout] = useState('30')
       const [maxMsgLen, setMaxMsgLen] = useState('4096')
@@ -237,7 +235,7 @@ window.__ModuleLoader__.load({
         setTgToken('')
         setClearTgToken(false)
         setAllowedIds(Array.isArray(nextCfg.telegram?.allowedUserIds) ? nextCfg.telegram.allowedUserIds.join(', ') : '')
-        setTgUseProxy(nextCfg.telegram?.useProxy !== false)
+        setTgProxyMode(nextCfg.telegram?.proxyMode || 'system')
         setProxy(nextCfg.telegram?.proxy ?? '')
         setPollTimeout(String(nextCfg.telegram?.pollTimeoutSec ?? 30))
         setMaxMsgLen(String(nextCfg.telegram?.maxMessageLength ?? 4096))
@@ -259,6 +257,7 @@ window.__ModuleLoader__.load({
             const data = await requestJson(`${LOGS_PATH}?after=${logSeqRef.current}`)
             if (stopped) return
             setLogErr('')
+            if (data.status) setStatus(data.status)
             const incoming = Array.isArray(data.entries) ? data.entries : []
             const fresh = incoming.filter((entry) => Number(entry?.seq) > logSeqRef.current)
             const maxSeq = fresh.reduce((acc, entry) => Math.max(acc, Number(entry.seq)), logSeqRef.current)
@@ -289,8 +288,8 @@ window.__ModuleLoader__.load({
           const tgPatch = {
             enabled: tgEnabled,
             allowedUserIds: allowedIds,
-            useProxy: tgUseProxy,
-            proxy,
+            proxyMode: tgProxyMode,
+            ...(tgProxyMode === 'manual' ? { proxy } : {}),
             pollTimeoutSec: pollTimeout.trim() === '' ? '' : Number(pollTimeout),
             maxMessageLength: maxMsgLen.trim() === '' ? '' : Number(maxMsgLen),
           }
@@ -343,11 +342,13 @@ window.__ModuleLoader__.load({
           h('div', { className: 'sb-grid' },
             tokenField(t('tgTokenLabel'), tgToken, setTgToken, clearTgToken, setClearTgToken, tgPh),
             fieldBox(t('tgAllowedLabel'), { type: 'text', value: allowedIds, placeholder: t('tgAllowedPlaceholder'), onChange: (e) => setAllowedIds(e.target.value) }),
-            fieldBox(
-              t('tgProxyLabel'),
-              { type: 'text', value: proxy, disabled: !tgUseProxy, placeholder: t('tgProxyPlaceholder'), onChange: (e) => setProxy(e.target.value) },
-              checkRow(t('tgUseProxy'), tgUseProxy, setTgUseProxy),
+            h('div', { className: 'sb-field' },
+              h('span', { className: 'sb-label' }, t('tgProxyModeLabel')),
+              h('select', { className: 'sb-input', value: tgProxyMode, onChange: (e) => setTgProxyMode(e.target.value) },
+                h('option', { value: 'direct' }, t('tgProxyDirect')), h('option', { value: 'system' }, t('tgProxySystem')), h('option', { value: 'manual' }, t('tgProxyManual')),
+              ),
             ),
+            tgProxyMode === 'manual' && fieldBox(t('tgProxyLabel'), { type: 'text', value: proxy, placeholder: t('tgProxyPlaceholder'), onChange: (e) => setProxy(e.target.value) }),
             fieldBox(t('tgPollLabel'), { type: 'number', min: 1, max: 60, value: pollTimeout, onChange: (e) => setPollTimeout(e.target.value) }),
             fieldBox(t('tgMaxLenLabel'), { type: 'number', min: 500, max: 4096, value: maxMsgLen, onChange: (e) => setMaxMsgLen(e.target.value) }),
           ),

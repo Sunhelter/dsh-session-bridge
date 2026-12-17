@@ -265,6 +265,7 @@ export function createTelegramAdapter({ core, getConfig, statePath, logger, apiF
       const me = await api.getMe()
       if (stopped || gen !== loopGen) return
       botUsername = typeof me?.username === 'string' ? me.username : null
+      logger?.info?.(`Telegram 适配器已连接${botUsername ? ` (@${botUsername})` : ''}`)
       await api.setMyCommands(BOT_COMMANDS).catch((err) => {
         if (err?.code === 401 || err?.code === 409) throw err
         warnErr('注册 Telegram 命令菜单失败', err, token)
@@ -351,7 +352,7 @@ export function createTelegramAdapter({ core, getConfig, statePath, logger, apiF
       return disposeFn
     }
     const token = cfg.telegram.token
-    const apiOpts = { token, proxy: cfg.telegram.proxy ?? '', useProxy: cfg.telegram.useProxy !== false, logger }
+    const apiOpts = { token, proxy: cfg.telegram.proxy ?? '', proxyMode: cfg.telegram.proxyMode ?? 'system', logger }
     api = typeof apiFactory === 'function' ? apiFactory(apiOpts) : createTelegramApi(apiOpts)
     state = createStateStore(statePath, { logger })
     cards = createQuestionCards({

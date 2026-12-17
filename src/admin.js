@@ -151,14 +151,19 @@ export function validateAdminConfigPatch(body) {
       if (typeof tg.enabled !== 'boolean') throw createAdminError('telegram.enabled 必须为布尔值。', 400)
       tgPatch.enabled = tg.enabled
     }
-    if (tg.useProxy !== undefined) {
-      if (typeof tg.useProxy !== 'boolean') throw createAdminError('telegram.useProxy 必须为布尔值。', 400)
-      tgPatch.useProxy = tg.useProxy
+    if (tg.proxyMode !== undefined) {
+      if (typeof tg.proxyMode !== 'string' || !['direct', 'system', 'manual'].includes(tg.proxyMode)) {
+        throw createAdminError('telegram.proxyMode 仅支持 direct、system 或 manual。', 400)
+      }
+      tgPatch.proxyMode = tg.proxyMode
     }
     const token = parseTokenPatch(tg, 'Telegram Bot Token')
     if (token !== undefined) tgPatch.token = token
     if (tg.allowedUserIds !== undefined) tgPatch.allowedUserIds = parseAllowedUserIds(tg.allowedUserIds)
     if (tg.proxy !== undefined) tgPatch.proxy = parseProxy(tg.proxy)
+    if (tgPatch.proxyMode === 'manual' && tg.proxy !== undefined && tgPatch.proxy === '') {
+      throw createAdminError('手工配置模式下必须填写有效的 http:// 代理地址。', 400)
+    }
     if (tg.pollTimeoutSec !== undefined) {
       tgPatch.pollTimeoutSec = parseBoundedInt(tg.pollTimeoutSec, { min: 1, max: 60, label: '长轮询秒数' })
     }
@@ -245,7 +250,7 @@ export function createAdminRoutes({ webServer, logBuffer, getConfig, onSaveConfi
     }
     const limit = Math.max(1, rawLimit)
     const { entries, lastSeq } = logBuffer.list({ after, limit })
-    sendJson(res, 200, { ok: true, seq: lastSeq, entries })
+    sendJson(res, 200, { ok: true, seq: lastSeq, entries, status: getStatus() })
   }
 
   const dispose = () => {

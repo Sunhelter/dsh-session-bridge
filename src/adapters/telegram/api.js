@@ -57,11 +57,13 @@ function matchesNoProxy(targetHost, rawNoProxy) {
   return false
 }
 
-/** 解析 Telegram 实际生效的代理地址，支持开关控制与进程环境变量继承。@param {string | null | undefined} proxyUrl 显式代理。@param {object} [options] 选项。@returns {string} 生效代理。 */
-export function resolveEffectiveProxy(proxyUrl, { useProxy = true, env = process.env, targetHost = '' } = {}) {
-  if (useProxy === false) return ''
+/** 解析 Telegram 实际生效的代理地址，支持直连、跟随系统与手工配置三种模式。@param {string | null | undefined} proxyUrl 显式代理。@param {object} [options] 选项。@returns {string} 生效代理。 */
+export function resolveEffectiveProxy(proxyUrl, { proxyMode = 'system', env = process.env, targetHost = '' } = {}) {
+  const mode = typeof proxyMode === 'string' ? proxyMode.trim().toLowerCase() : 'system'
+  if (mode === 'direct') return ''
   const explicit = typeof proxyUrl === 'string' ? proxyUrl.trim() : ''
-  if (explicit !== '') {
+  if (mode === 'manual') {
+    if (explicit === '') throw new Error('手工配置模式下必须提供有效的 http:// 代理地址。')
     parseProxyUrl(explicit)
     return explicit
   }
@@ -70,12 +72,7 @@ export function resolveEffectiveProxy(proxyUrl, { useProxy = true, env = process
   for (const key of PROXY_ENV_KEYS) {
     const candidate = typeof source[key] === 'string' ? source[key].trim() : ''
     if (candidate === '') continue
-    try {
-      parseProxyUrl(candidate)
-      return candidate
-    } catch {
-      // 忽略环境变量中不支持的代理协议。
-    }
+    try { parseProxyUrl(candidate); return candidate } catch { /* 忽略不支持的代理协议 */ }
   }
   return ''
 }
@@ -204,17 +201,16 @@ export class TelegramApi {
   #retryDelaysMs
 
   /** 创建 Telegram Bot API 客户端实例。@param {object} options 客户端配置项。 */
-  constructor({ token, proxy = '', useProxy = true, baseUrl = DEFAULT_BASE_URL, logger, retryDelaysMs = RETRY_DELAYS_MS, env = process.env } = {}) {
+  constructor({ token, proxy = '', proxyMode, baseUrl = DEFAULT_BASE_URL, logger, retryDelaysMs = RETRY_DELAYS_MS, env = process.env } = {}) {
     if (typeof token !== 'string' || token.trim() === '') throw new Error('缺少 Telegram Bot 令牌。')
     this.token = token.trim()
     const rawBase = typeof baseUrl === 'string' && baseUrl.trim() !== '' ? baseUrl.trim() : DEFAULT_BASE_URL
     this.baseUrl = rawBase.replace(/\/+$/, '')
-    this.useProxy = useProxy !== false
-    this.proxy = resolveEffectiveProxy(proxy, {
-      useProxy: this.useProxy,
-      env,
-      targetHost: new URL(this.baseUrl).hostname,
-    })
+    const resolvedMode = typeof proxyMode === 'string' && proxyMode.trim() !== ''
+      ? proxyMode.trim().toLowerCase()
+      : (typeof proxy === 'string' && proxy.trim() !== '' ? 'manual' : 'system')
+    this.proxyMode = resolvedMode
+    this.proxy = resolveEffectiveProxy(proxy, { proxyMode: this.proxyMode, env, targetHost: new URL(this.baseUrl).hostname })
     this.logger = logger
     this.closed = false
     this.#retryDelaysMs = Array.isArray(retryDelaysMs) ? retryDelaysMs : RETRY_DELAYS_MS
@@ -242,11 +238,16 @@ export class TelegramApi {
     throw lastError
   }
 
+  #wrapError(error) {
+    const msg = scrubBotToken(error instanceof Error ? error.message : String(error), this.token)
+    const err = new Error(msg, error instanceof Error ? { cause: error } : undefined)
+    if (error instanceof Error && error.name) err.name = error.name
+    if (error && typeof error === 'object' && error.code !== undefined) err.code = error.code
+    return err
+  }
+
   #toAbortError(reason, method) {
-    if (reason instanceof Error) {
-      reason.message = scrubBotToken(reason.message, this.token)
-      return reason
-    }
+    if (reason instanceof Error) return this.#wrapError(reason)
     const err = new Error(scrubBotToken(`Telegram 请求「${method}」已取消。`, this.token))
     err.name = 'AbortError'
     return err
@@ -305,9 +306,7 @@ export class TelegramApi {
         settled = true
         cleanup()
         if (error instanceof TelegramError) return reject(error)
-        const wrapped = error instanceof Error ? error : new Error(String(error))
-        wrapped.message = scrubBotToken(wrapped.message, this.token)
-        reject(wrapped)
+        reject(this.#wrapError(error))
       }
 
       const req = (isHttps ? https : http).request({

@@ -140,7 +140,7 @@ test('adapter 处理 429 退避恢复轮询、更新 offset 并支持 restart �
   let closedCount = 0
   const receivedApiOpts = []
   let activeConfig = {
-    telegram: { enabled: true, token: '111:token-a', allowedUserIds: ['101'], useProxy: false, pollTimeoutSec: 5 },
+    telegram: { enabled: true, token: '111:token-a', allowedUserIds: ['101'], proxyMode: 'direct', pollTimeoutSec: 5 },
   }
 
   const adapter = createTelegramAdapter({
@@ -194,8 +194,8 @@ test('adapter 处理 429 退避恢复轮询、更新 offset 并支持 restart �
   await waitUntil(() => adapter.getStatus().botUsername === 'bot_v2')
   assert.equal(adapter.getStatus().allowedUserCount, 2)
   assert.equal(closedCount >= 1, true)
-  assert.equal(receivedApiOpts[0].useProxy, false)
-  assert.equal(receivedApiOpts[1].useProxy, true)
+  assert.equal(receivedApiOpts[0].proxyMode, 'direct')
+  assert.equal(receivedApiOpts[1].proxyMode, 'system')
 
   adapter.dispose()
   assert.equal(adapter.getStatus().running, false)

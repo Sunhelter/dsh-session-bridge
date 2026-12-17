@@ -66,7 +66,7 @@ describe('validateAdminConfigPatch 配置补丁校验', () => {
         enabled: true,
         token: '123456:tg-secret-token',
         allowedUserIds: '10001, 10002 10001',
-        useProxy: false,
+        proxyMode: 'manual',
         proxy: 'http://127.0.0.1:7890',
         pollTimeoutSec: 30,
         maxMessageLength: 2048,
@@ -78,7 +78,7 @@ describe('validateAdminConfigPatch 配置补丁校验', () => {
         enabled: true,
         token: '123456:tg-secret-token',
         allowedUserIds: ['10001', '10002'],
-        useProxy: false,
+        proxyMode: 'manual',
         proxy: 'http://127.0.0.1:7890',
         pollTimeoutSec: 30,
         maxMessageLength: 2048,
@@ -111,7 +111,8 @@ describe('validateAdminConfigPatch 配置补丁校验', () => {
       null,
       [],
       { http: { token: 'bad token' } },
-      { telegram: { useProxy: 'yes' } },
+      { telegram: { proxyMode: 'auto' } },
+      { telegram: { proxyMode: 'manual', proxy: '' } },
       { telegram: { proxy: 'https://example.com:8443' } },
       { telegram: { proxy: 'not-a-url' } },
       { telegram: { allowedUserIds: ['1001', 'abc'] } },
@@ -233,7 +234,10 @@ describe('createAdminRoutes 同源管理路由', () => {
     assert.equal(logsPage1.status, 200)
     assert.equal(logsPage1.json?.entries?.length, 2)
     assert.equal(logsPage1.json?.entries?.[1]?.message.includes('[REDACTED]'), true)
+    assert.equal(logsPage1.json?.status?.http?.enabled, true)
+    assert.equal(logsPage1.json?.status?.telegram?.enabled, false)
     assert.equal(logsPage1.text.includes('http-plaintext-9999'), false)
+    assert.equal(logsPage1.text.includes('tg-plaintext-abcd'), false)
 
     const logsPage2 = await sendReq(baseUrl, `${ADMIN_LOGS_PATH}?after=${logsPage1.json.seq}&limit=50`)
     assert.equal(logsPage2.status, 200)
@@ -297,7 +301,7 @@ describe('index.js apply 与本地配置 0600 持久化集成', () => {
       method: 'POST',
       body: {
         http: { enabled: true, token: 'persisted-http-token-2026' },
-        telegram: { enabled: false, allowedUserIds: '3001, 3002', useProxy: false, pollTimeoutSec: 25 },
+        telegram: { enabled: false, allowedUserIds: '3001, 3002', proxyMode: 'direct', pollTimeoutSec: 25 },
       },
     })
 
@@ -305,14 +309,14 @@ describe('index.js apply 与本地配置 0600 持久化集成', () => {
     assert.equal(saveRes.json?.ok, true)
     assert.equal(saveRes.json?.config?.http?.hasToken, true)
     assert.equal(saveRes.json?.config?.http?.tokenMask, 'pers***')
-    assert.equal(saveRes.json?.config?.telegram?.useProxy, false)
+    assert.equal(saveRes.json?.config?.telegram?.proxyMode, 'direct')
     assert.equal(saveRes.text.includes('persisted-http-token-2026'), false)
 
     const mode = statSync(localPath).mode & 0o777
     assert.equal(mode, 0o600)
     const savedFile = JSON.parse(readFileSync(localPath, 'utf8'))
     assert.equal(savedFile.http.token, 'persisted-http-token-2026')
-    assert.equal(savedFile.telegram.useProxy, false)
+    assert.equal(savedFile.telegram.proxyMode, 'direct')
     assert.deepEqual(savedFile.telegram.allowedUserIds, ['3001', '3002'])
     assert.equal(savedFile.telegram.pollTimeoutSec, 25)
   })

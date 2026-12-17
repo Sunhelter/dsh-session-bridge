@@ -80,9 +80,15 @@ test('normalizeConfigInput 兼容旧版顶层 token 与结构化配置并保留�
       http: { token: 'new-token' },
       telegram: {
         allowedUserIds: ['1001', '1002'],
+        proxyMode: 'manual',
         proxy: 'http://127.0.0.1:7890',
       },
     },
+  )
+
+  assert.deepEqual(
+    normalizeConfigInput({ telegram: { useProxy: false } }),
+    { http: {}, telegram: { proxyMode: 'direct' } },
   )
 
   assert.deepEqual(
@@ -115,7 +121,7 @@ test('readEnvConfig 解析全部环境变量并警告无效布尔值', () => {
     DSH_SESSION_BRIDGE_TELEGRAM_ENABLED: 'yes',
     DSH_SESSION_BRIDGE_TELEGRAM_TOKEN: '123456:env-tg-token',
     DSH_SESSION_BRIDGE_TELEGRAM_ALLOWED_USER_IDS: '101, 202 303,101',
-    DSH_SESSION_BRIDGE_TELEGRAM_USE_PROXY: 'false',
+    DSH_SESSION_BRIDGE_TELEGRAM_PROXY_MODE: 'direct',
     DSH_SESSION_BRIDGE_TELEGRAM_PROXY: ' http://127.0.0.1:8080 ',
   }, (msg) => warnings.push(msg))
 
@@ -125,7 +131,7 @@ test('readEnvConfig 解析全部环境变量并警告无效布尔值', () => {
       enabled: true,
       token: '123456:env-tg-token',
       allowedUserIds: ['101', '202', '303'],
-      useProxy: false,
+      proxyMode: 'direct',
       proxy: 'http://127.0.0.1:8080',
     },
   })
@@ -183,7 +189,7 @@ test('resolveConfig 遵循分层优先级并保留下层有效字段', (t) => {
       enabled: true,
       token: '222:local-tg-token',
       allowedUserIds: ['200'],
-      useProxy: true,
+      proxyMode: 'manual',
       proxy: 'http://127.0.0.1:7890',
       pollTimeoutSec: 25,
       maxMessageLength: 2048,
@@ -217,7 +223,7 @@ test('resolveConfig 遵循分层优先级并保留下层有效字段', (t) => {
       enabled: true,
       token: '222:local-tg-token',
       allowedUserIds: ['200'],
-      useProxy: true,
+      proxyMode: 'manual',
       proxy: 'http://127.0.0.1:7890',
       pollTimeoutSec: 25,
       maxMessageLength: 2048,
@@ -301,7 +307,7 @@ test('saveLocalConfig 深度合并字段、移除旧顶层 token、设置 0600 �
 
   const saved = saveLocalConfig(localPath, {
     http: { enabled: false, token: undefined },
-    telegram: { useProxy: false, proxy: '', allowedUserIds: [1002, '1003', 1002] },
+    telegram: { proxyMode: 'direct', proxy: '', allowedUserIds: [1002, '1003', 1002] },
   })
 
   assert.equal('token' in saved, false)
@@ -310,7 +316,7 @@ test('saveLocalConfig 深度合并字段、移除旧顶层 token、设置 0600 �
     enabled: true,
     token: '123456:tg-secret',
     allowedUserIds: ['1002', '1003'],
-    useProxy: false,
+    proxyMode: 'direct',
     proxy: '',
   })
 
@@ -369,7 +375,7 @@ test('maskToken、sanitizeConfigForDisplay、redactSecrets 与启用判定行为
       hasToken: true,
       tokenMask: '987654:tg-s***',
       allowedUserIds: ['42'],
-      useProxy: true,
+      proxyMode: 'system',
       proxy: 'http://127.0.0.1:7890',
       pollTimeoutSec: 30,
       maxMessageLength: 4096,

@@ -13,6 +13,10 @@ const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'
 /** 本地配置文件默认文件名。 */
 export const LOCAL_CONFIG_FILENAME = 'session-bridge.local.json'
 
+/** 支持的 Telegram 代理模式枚举集合。 */
+export const VALID_PROXY_MODES = Object.freeze(['direct', 'system', 'manual'])
+const PROXY_MODE_SET = new Set(VALID_PROXY_MODES)
+
 /** 只读默认配置模板。 */
 export const DEFAULT_CONFIG = Object.freeze({
   http: Object.freeze({ enabled: true, token: '' }),
@@ -20,7 +24,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     enabled: false,
     token: '',
     allowedUserIds: Object.freeze([]),
-    useProxy: true,
+    proxyMode: 'system',
     proxy: '',
     pollTimeoutSec: 30,
     maxMessageLength: 4096,
@@ -30,6 +34,11 @@ export const DEFAULT_CONFIG = Object.freeze({
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const asBool = (value) => (typeof value === 'boolean' ? value : undefined)
 const asTrimmedString = (value) => (typeof value === 'string' ? value.trim() : undefined)
+const asProxyMode = (value) => {
+  if (typeof value !== 'string') return undefined
+  const normalized = value.trim().toLowerCase()
+  return PROXY_MODE_SET.has(normalized) ? normalized : undefined
+}
 
 function resolveWarnHandler(optionsOrFn) {
   if (typeof optionsOrFn === 'function') return optionsOrFn
@@ -83,23 +92,13 @@ function resolveBoundedNumber(rawValue, { fallback, min, max, label, onWarn }) {
   return bounded
 }
 
-/**
- * 解析本地配置文件默认路径
- *
- * @param {string} [baseDir] 可选根目录，未传入时使用插件包根目录。
- * @returns {string} 本地配置文件路径。
- */
+/** 解析本地配置文件默认路径。@param {string} [baseDir] 可选根目录。@returns {string} 配置文件路径。 */
 export function defaultLocalConfigPath(baseDir) {
   const root = typeof baseDir === 'string' && baseDir.trim() !== '' ? baseDir : PACKAGE_ROOT
   return join(root, LOCAL_CONFIG_FILENAME)
 }
 
-/**
- * 标准化配置输入并兼容旧版顶层 token 字段
- *
- * @param {unknown} raw 原始配置对象。
- * @returns {{ http: Record<string, unknown>, telegram: Record<string, unknown> }} 标准化后的分层配置片段。
- */
+/** 标准化配置输入并兼容旧版顶层 token 与 useProxy 字段。@param {unknown} raw 原始配置对象。@returns {{ http: Record<string, unknown>, telegram: Record<string, unknown> }} 配置片段。 */
 export function normalizeConfigInput(raw) {
   if (!isPlainObject(raw)) return { http: {}, telegram: {} }
   const rawHttp = isPlainObject(raw.http) ? raw.http : {}
@@ -123,21 +122,19 @@ export function normalizeConfigInput(raw) {
   } else if (typeof rawTelegram.allowedUserIds === 'string' && rawTelegram.allowedUserIds.trim() !== '') {
     telegram.allowedUserIds = normalizeAllowedUserIds(rawTelegram.allowedUserIds)
   }
-  if (typeof rawTelegram.useProxy === 'boolean') telegram.useProxy = rawTelegram.useProxy
   if (typeof rawTelegram.proxy === 'string') telegram.proxy = rawTelegram.proxy.trim()
+  const explicitMode = asProxyMode(rawTelegram.proxyMode)
+  if (explicitMode !== undefined) telegram.proxyMode = explicitMode
+  else if (rawTelegram.useProxy === false) telegram.proxyMode = 'direct'
+  else if (typeof telegram.proxy === 'string' && telegram.proxy !== '') telegram.proxyMode = 'manual'
+  else if (rawTelegram.useProxy === true) telegram.proxyMode = 'system'
   const hasValue = (v) => v !== undefined && v !== null && v !== ''
   if (hasValue(rawTelegram.pollTimeoutSec)) telegram.pollTimeoutSec = rawTelegram.pollTimeoutSec
   if (hasValue(rawTelegram.maxMessageLength)) telegram.maxMessageLength = rawTelegram.maxMessageLength
   return { http, telegram }
 }
 
-/**
- * 从环境变量读取远程桥接配置片段
- *
- * @param {Record<string, string | undefined>} [env] 环境变量映射对象。
- * @param {Function | { onWarn?: Function }} [options] 警告回调或选项对象。
- * @returns {{ http: Record<string, unknown>, telegram: Record<string, unknown> }} 环境变量配置片段。
- */
+/** 从环境变量读取远程桥接配置片段。@param {Record<string, string | undefined>} [env] 环境变量。@param {Function | { onWarn?: Function }} [options] 警告回调。@returns {{ http: Record<string, unknown>, telegram: Record<string, unknown> }} 配置片段。 */
 export function readEnvConfig(env = process.env, options) {
   const source = isPlainObject(env) ? env : {}
   const onWarn = resolveWarnHandler(options)
@@ -154,10 +151,16 @@ export function readEnvConfig(env = process.env, options) {
   const telegram = {}
   const telegramEnabled = parseEnvBoolean(source.DSH_SESSION_BRIDGE_TELEGRAM_ENABLED, 'DSH_SESSION_BRIDGE_TELEGRAM_ENABLED', onWarn)
   if (telegramEnabled !== undefined) telegram.enabled = telegramEnabled
-  const telegramUseProxy = parseEnvBoolean(source.DSH_SESSION_BRIDGE_TELEGRAM_USE_PROXY, 'DSH_SESSION_BRIDGE_TELEGRAM_USE_PROXY', onWarn)
-  if (telegramUseProxy !== undefined) telegram.useProxy = telegramUseProxy
   assignNonEmpty(telegram, 'token', 'DSH_SESSION_BRIDGE_TELEGRAM_TOKEN')
   assignNonEmpty(telegram, 'proxy', 'DSH_SESSION_BRIDGE_TELEGRAM_PROXY')
+  const rawMode = asTrimmedString(source.DSH_SESSION_BRIDGE_TELEGRAM_PROXY_MODE)
+  if (rawMode) {
+    const mode = asProxyMode(rawMode)
+    if (mode !== undefined) telegram.proxyMode = mode
+    else emitWarn(onWarn, `环境变量 DSH_SESSION_BRIDGE_TELEGRAM_PROXY_MODE 值无效，已忽略：${rawMode}`)
+  } else if (telegram.proxy) {
+    telegram.proxyMode = 'manual'
+  }
   if (typeof source.DSH_SESSION_BRIDGE_TELEGRAM_ALLOWED_USER_IDS === 'string') {
     const ids = normalizeAllowedUserIds(source.DSH_SESSION_BRIDGE_TELEGRAM_ALLOWED_USER_IDS)
     if (ids.length > 0) telegram.allowedUserIds = ids
@@ -165,13 +168,7 @@ export function readEnvConfig(env = process.env, options) {
   return { http, telegram }
 }
 
-/**
- * 读取并解析本地 JSON 配置文件
- *
- * @param {string} [localPath] 本地配置文件路径。
- * @param {Function | { onWarn?: Function }} [options] 警告回调或选项对象。
- * @returns {Record<string, unknown>} 解析得到的配置对象，失败时返回空对象。
- */
+/** 读取并解析本地 JSON 配置文件。@param {string} [localPath] 文件路径。@param {Function | { onWarn?: Function }} [options] 警告回调。@returns {Record<string, unknown>} 配置对象。 */
 export function readLocalConfig(localPath = defaultLocalConfigPath(), options) {
   const onWarn = resolveWarnHandler(options)
   try {
@@ -209,12 +206,7 @@ function pickString({ cordis, local, env }, section, key, fallback) {
   return fallback
 }
 
-/**
- * 按优先级解析并校验最终运行时配置
- *
- * @param {object} [options] 解析选项，含 cordisConfig、localPath、env 与 onWarn。
- * @returns {{ http: { enabled: boolean, token: string }, telegram: { enabled: boolean, token: string, allowedUserIds: string[], proxy: string, pollTimeoutSec: number, maxMessageLength: number } }} 完整运行时配置。
- */
+/** 按优先级解析并校验最终运行时配置。@param {object} [options] 解析选项。@returns {Record<string, any>} 完整运行时配置。 */
 export function resolveConfig({ cordisConfig, localPath = defaultLocalConfigPath(), env = process.env, onWarn } = {}) {
   const cordis = normalizeConfigInput(cordisConfig)
   const local = normalizeConfigInput(readLocalConfig(localPath, onWarn))
@@ -236,7 +228,7 @@ export function resolveConfig({ cordisConfig, localPath = defaultLocalConfigPath
       enabled: pickFromLayers(layers, 'telegram', 'enabled', isBool, DEFAULT_CONFIG.telegram.enabled),
       token: pickString({ cordis, local, env: envLayer }, 'telegram', 'token', DEFAULT_CONFIG.telegram.token),
       allowedUserIds: [...allowedUserIds],
-      useProxy: pickFromLayers(layers, 'telegram', 'useProxy', isBool, DEFAULT_CONFIG.telegram.useProxy),
+      proxyMode: pickFromLayers(layers, 'telegram', 'proxyMode', (v) => asProxyMode(v) !== undefined, DEFAULT_CONFIG.telegram.proxyMode),
       proxy: pickString({ cordis, local, env: envLayer }, 'telegram', 'proxy', DEFAULT_CONFIG.telegram.proxy),
       pollTimeoutSec: resolveBoundedNumber(rawPollTimeout, { fallback: DEFAULT_CONFIG.telegram.pollTimeoutSec, max: 60, label: 'telegram.pollTimeoutSec', onWarn }),
       maxMessageLength: resolveBoundedNumber(rawMaxMsgLen, { fallback: DEFAULT_CONFIG.telegram.maxMessageLength, min: 500, max: 4096, label: 'telegram.maxMessageLength', onWarn }),
@@ -255,13 +247,7 @@ function mergeSection(base, patch, keys) {
   return next
 }
 
-/**
- * 原子合并并持久化本地配置文件，文件权限强制为 0600
- *
- * @param {string} [localPath] 目标本地配置文件路径。
- * @param {Record<string, unknown>} [patch] 需要写入的配置增量对象。
- * @returns {Record<string, unknown>} 合并后写入的完整本地配置对象。
- */
+/** 原子合并并持久化本地配置文件，文件权限强制为 0600。@param {string} [localPath] 目标路径。@param {Record<string, unknown>} [patch] 配置增量。@returns {Record<string, unknown>} 合并后配置。 */
 export function saveLocalConfig(localPath = defaultLocalConfigPath(), patch = {}) {
   const targetPath = localPath || defaultLocalConfigPath()
   const existing = readLocalConfig(targetPath)
@@ -282,11 +268,12 @@ export function saveLocalConfig(localPath = defaultLocalConfigPath(), patch = {}
     ['enabled', asBool],
     ['token', asTrimmedString],
     ['allowedUserIds', (v) => (Array.isArray(v) || typeof v === 'string' ? normalizeAllowedUserIds(v) : undefined)],
-    ['useProxy', asBool],
+    ['proxyMode', asProxyMode],
     ['proxy', asTrimmedString],
     ['pollTimeoutSec', (v) => v],
     ['maxMessageLength', (v) => v],
   ])
+  delete next.telegram.useProxy
 
   const parentDir = dirname(targetPath)
   mkdirSync(parentDir, { recursive: true })
@@ -356,7 +343,7 @@ export function sanitizeConfigForDisplay(config) {
       hasToken: telegramToken !== '',
       tokenMask: maskToken(telegramToken),
       allowedUserIds: Array.isArray(tg?.allowedUserIds) ? [...tg.allowedUserIds] : [],
-      useProxy: typeof tg?.useProxy === 'boolean' ? tg.useProxy : DEFAULT_CONFIG.telegram.useProxy,
+      proxyMode: asProxyMode(tg?.proxyMode) ?? DEFAULT_CONFIG.telegram.proxyMode,
       proxy: typeof tg?.proxy === 'string' ? tg.proxy : '',
       pollTimeoutSec: tg?.pollTimeoutSec ?? DEFAULT_CONFIG.telegram.pollTimeoutSec,
       maxMessageLength: tg?.maxMessageLength ?? DEFAULT_CONFIG.telegram.maxMessageLength,

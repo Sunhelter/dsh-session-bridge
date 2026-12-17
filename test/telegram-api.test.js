@@ -56,27 +56,33 @@ test('parseProxyUrl 解析空值、合法 http 代理并拒绝非法协议或格
   assert.throws(() => parseProxyUrl(12345), /http:\/\//)
 })
 
-test('resolveEffectiveProxy 支持开关控制、进程代理继承与 NO_PROXY 绕过', () => {
+test('resolveEffectiveProxy 支持直连、跟随系统与手工配置三种模式及 NO_PROXY 绕过', () => {
   const env = {
     HTTPS_PROXY: 'http://127.0.0.1:7890',
     HTTP_PROXY: 'http://127.0.0.1:7891',
   }
-  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { env, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:8888')
-  assert.equal(resolveEffectiveProxy('', { env, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:7890')
-  assert.equal(resolveEffectiveProxy('', { env: { http_proxy: 'http://127.0.0.1:7891' }, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:7891')
-  assert.equal(resolveEffectiveProxy('', { env: { HTTPS_PROXY: 'socks5://127.0.0.1:1080', HTTP_PROXY: 'http://127.0.0.1:7890' } }), 'http://127.0.0.1:7890')
-  assert.equal(resolveEffectiveProxy('', { env: { ...env, NO_PROXY: 'localhost, .telegram.org' }, targetHost: 'api.telegram.org' }), '')
-  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { useProxy: false, env, targetHost: 'api.telegram.org' }), '')
+  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { proxyMode: 'manual', env, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:8888')
+  assert.throws(() => resolveEffectiveProxy('', { proxyMode: 'manual', env }), /手工配置/)
+  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { proxyMode: 'system', env, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:7890')
+  assert.equal(resolveEffectiveProxy('', { proxyMode: 'system', env: { http_proxy: 'http://127.0.0.1:7891' }, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:7891')
+  assert.equal(resolveEffectiveProxy('', { proxyMode: 'system', env: { HTTPS_PROXY: 'socks5://127.0.0.1:1080', HTTP_PROXY: 'http://127.0.0.1:7890' } }), 'http://127.0.0.1:7890')
+  assert.equal(resolveEffectiveProxy('', { proxyMode: 'system', env: { ...env, NO_PROXY: 'localhost, .telegram.org' }, targetHost: 'api.telegram.org' }), '')
+  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { proxyMode: 'direct', env, targetHost: 'api.telegram.org' }), '')
 
-  const apiWithInherited = new TelegramApi({ token: TEST_TOKEN, env })
-  assert.equal(apiWithInherited.useProxy, true)
-  assert.equal(apiWithInherited.proxy, 'http://127.0.0.1:7890')
-  apiWithInherited.close()
+  const apiSystem = new TelegramApi({ token: TEST_TOKEN, proxy: 'http://127.0.0.1:8888', proxyMode: 'system', env })
+  assert.equal(apiSystem.proxyMode, 'system')
+  assert.equal(apiSystem.proxy, 'http://127.0.0.1:7890')
+  apiSystem.close()
 
-  const apiDirect = new TelegramApi({ token: TEST_TOKEN, proxy: 'http://127.0.0.1:8888', useProxy: false, env })
-  assert.equal(apiDirect.useProxy, false)
+  const apiDirect = new TelegramApi({ token: TEST_TOKEN, proxy: 'http://127.0.0.1:8888', proxyMode: 'direct', env })
+  assert.equal(apiDirect.proxyMode, 'direct')
   assert.equal(apiDirect.proxy, '')
   apiDirect.close()
+
+  const apiManualDefault = new TelegramApi({ token: TEST_TOKEN, proxy: 'http://127.0.0.1:8888', env })
+  assert.equal(apiManualDefault.proxyMode, 'manual')
+  assert.equal(apiManualDefault.proxy, 'http://127.0.0.1:8888')
+  apiManualDefault.close()
 })
 
 test('scrubBotToken 脱敏路径与正文中的 Bot 令牌', () => {
@@ -315,4 +321,56 @@ test('TelegramApi.close 中止在途请求并拒绝后续调用', async (t) => {
 
   await assert.rejects(() => inflight, /已关闭|Abort/)
   await assert.rejects(() => api.getMe(), /已关闭/)
+})
+
+test('TelegramApi 支持无参 AbortController.abort 与含令牌的只读 DOMException 脱敏', async (t) => {
+  const heldResponses = []
+  let requestArrivedResolve
+  const requestArrived = new Promise((resolve) => {
+    requestArrivedResolve = resolve
+  })
+
+  const server = http.createServer((req, res) => {
+    heldResponses.push(res)
+    requestArrivedResolve()
+  })
+  const baseUrl = await listenServer(server)
+  const api = createTelegramApi({ token: TEST_TOKEN, baseUrl })
+  t.after(async () => {
+    for (const res of heldResponses) res.destroy()
+    api.close()
+    await closeServer(server)
+  })
+
+  const ac = new AbortController()
+  const inflight = api.getUpdates({ timeoutSec: 30, signal: ac.signal })
+  await requestArrived
+  ac.abort()
+
+  await assert.rejects(
+    () => inflight,
+    (err) => err instanceof Error && err.name === 'AbortError',
+  )
+
+  const preAborted = new AbortController()
+  preAborted.abort()
+  await assert.rejects(
+    () => api.getUpdates({ timeoutSec: 30, signal: preAborted.signal }),
+    (err) => err instanceof Error && err.name === 'AbortError',
+  )
+
+  const reasonWithToken = new DOMException(`aborted /bot${TEST_TOKEN}/getUpdates`, 'AbortError')
+  const tokenAc = new AbortController()
+  tokenAc.abort(reasonWithToken)
+  await assert.rejects(
+    () => api.getUpdates({ timeoutSec: 30, signal: tokenAc.signal }),
+    (err) => {
+      assert.equal(err instanceof Error, true)
+      assert.equal(err.name, 'AbortError')
+      assert.equal(err.message.includes(TEST_TOKEN), false)
+      assert.equal(err.message.includes('/bot[REDACTED]/getUpdates'), true)
+      assert.equal(err.cause, reasonWithToken)
+      return true
+    },
+  )
 })
