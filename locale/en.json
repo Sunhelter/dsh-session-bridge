@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session Bridge",
+    "description": "Unified remote bridge providing an HTTP Bridge API for external agents and Telegram remote control, with shared configuration and read-only logs."
+  }
+}

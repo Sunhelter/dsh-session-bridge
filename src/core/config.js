@@ -20,6 +20,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     enabled: false,
     token: '',
     allowedUserIds: Object.freeze([]),
+    useProxy: true,
     proxy: '',
     pollTimeoutSec: 30,
     maxMessageLength: 4096,
@@ -122,6 +123,7 @@ export function normalizeConfigInput(raw) {
   } else if (typeof rawTelegram.allowedUserIds === 'string' && rawTelegram.allowedUserIds.trim() !== '') {
     telegram.allowedUserIds = normalizeAllowedUserIds(rawTelegram.allowedUserIds)
   }
+  if (typeof rawTelegram.useProxy === 'boolean') telegram.useProxy = rawTelegram.useProxy
   if (typeof rawTelegram.proxy === 'string') telegram.proxy = rawTelegram.proxy.trim()
   const hasValue = (v) => v !== undefined && v !== null && v !== ''
   if (hasValue(rawTelegram.pollTimeoutSec)) telegram.pollTimeoutSec = rawTelegram.pollTimeoutSec
@@ -152,6 +154,8 @@ export function readEnvConfig(env = process.env, options) {
   const telegram = {}
   const telegramEnabled = parseEnvBoolean(source.DSH_SESSION_BRIDGE_TELEGRAM_ENABLED, 'DSH_SESSION_BRIDGE_TELEGRAM_ENABLED', onWarn)
   if (telegramEnabled !== undefined) telegram.enabled = telegramEnabled
+  const telegramUseProxy = parseEnvBoolean(source.DSH_SESSION_BRIDGE_TELEGRAM_USE_PROXY, 'DSH_SESSION_BRIDGE_TELEGRAM_USE_PROXY', onWarn)
+  if (telegramUseProxy !== undefined) telegram.useProxy = telegramUseProxy
   assignNonEmpty(telegram, 'token', 'DSH_SESSION_BRIDGE_TELEGRAM_TOKEN')
   assignNonEmpty(telegram, 'proxy', 'DSH_SESSION_BRIDGE_TELEGRAM_PROXY')
   if (typeof source.DSH_SESSION_BRIDGE_TELEGRAM_ALLOWED_USER_IDS === 'string') {
@@ -232,6 +236,7 @@ export function resolveConfig({ cordisConfig, localPath = defaultLocalConfigPath
       enabled: pickFromLayers(layers, 'telegram', 'enabled', isBool, DEFAULT_CONFIG.telegram.enabled),
       token: pickString({ cordis, local, env: envLayer }, 'telegram', 'token', DEFAULT_CONFIG.telegram.token),
       allowedUserIds: [...allowedUserIds],
+      useProxy: pickFromLayers(layers, 'telegram', 'useProxy', isBool, DEFAULT_CONFIG.telegram.useProxy),
       proxy: pickString({ cordis, local, env: envLayer }, 'telegram', 'proxy', DEFAULT_CONFIG.telegram.proxy),
       pollTimeoutSec: resolveBoundedNumber(rawPollTimeout, { fallback: DEFAULT_CONFIG.telegram.pollTimeoutSec, max: 60, label: 'telegram.pollTimeoutSec', onWarn }),
       maxMessageLength: resolveBoundedNumber(rawMaxMsgLen, { fallback: DEFAULT_CONFIG.telegram.maxMessageLength, min: 500, max: 4096, label: 'telegram.maxMessageLength', onWarn }),
@@ -277,6 +282,7 @@ export function saveLocalConfig(localPath = defaultLocalConfigPath(), patch = {}
     ['enabled', asBool],
     ['token', asTrimmedString],
     ['allowedUserIds', (v) => (Array.isArray(v) || typeof v === 'string' ? normalizeAllowedUserIds(v) : undefined)],
+    ['useProxy', asBool],
     ['proxy', asTrimmedString],
     ['pollTimeoutSec', (v) => v],
     ['maxMessageLength', (v) => v],
@@ -318,22 +324,11 @@ export function maskToken(token) {
   return raw.length <= 8 ? '***' : `${raw.slice(0, 4)}***`
 }
 
-/**
- * 判断 HTTP Bridge 适配器是否满足启用条件
- *
- * @param {Record<string, any> | null | undefined} config 已解析的运行时配置。
- * @returns {boolean} 启用状态。
- */
+/** 判断 HTTP Bridge 适配器是否满足启用条件。@param {Record<string, any> | null | undefined} config 已解析的运行时配置。@returns {boolean} 启用状态。 */
 export function isHttpActive(config) {
   return Boolean(config?.http?.enabled && config?.http?.token)
 }
-
-/**
- * 判断 Telegram 遥控适配器是否满足启用条件
- *
- * @param {Record<string, any> | null | undefined} config 已解析的运行时配置。
- * @returns {boolean} 启用状态。
- */
+/** 判断 Telegram 遥控适配器是否满足启用条件。@param {Record<string, any> | null | undefined} config 已解析的运行时配置。@returns {boolean} 启用状态。 */
 export function isTelegramActive(config) {
   const tg = config?.telegram
   return Boolean(tg?.enabled && tg?.token && Array.isArray(tg?.allowedUserIds) && tg.allowedUserIds.length > 0)
@@ -361,6 +356,7 @@ export function sanitizeConfigForDisplay(config) {
       hasToken: telegramToken !== '',
       tokenMask: maskToken(telegramToken),
       allowedUserIds: Array.isArray(tg?.allowedUserIds) ? [...tg.allowedUserIds] : [],
+      useProxy: typeof tg?.useProxy === 'boolean' ? tg.useProxy : DEFAULT_CONFIG.telegram.useProxy,
       proxy: typeof tg?.proxy === 'string' ? tg.proxy : '',
       pollTimeoutSec: tg?.pollTimeoutSec ?? DEFAULT_CONFIG.telegram.pollTimeoutSec,
       maxMessageLength: tg?.maxMessageLength ?? DEFAULT_CONFIG.telegram.maxMessageLength,

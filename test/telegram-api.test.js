@@ -7,6 +7,7 @@ import {
   TelegramError,
   createTelegramApi,
   parseProxyUrl,
+  resolveEffectiveProxy,
   scrubBotToken,
 } from '../src/adapters/telegram/api.js'
 
@@ -53,6 +54,29 @@ test('parseProxyUrl 解析空值、合法 http 代理并拒绝非法协议或格
   assert.throws(() => parseProxyUrl('socks5://127.0.0.1:1080'), /http:\/\//)
   assert.throws(() => parseProxyUrl('not-a-valid-url'), /http:\/\//)
   assert.throws(() => parseProxyUrl(12345), /http:\/\//)
+})
+
+test('resolveEffectiveProxy 支持开关控制、进程代理继承与 NO_PROXY 绕过', () => {
+  const env = {
+    HTTPS_PROXY: 'http://127.0.0.1:7890',
+    HTTP_PROXY: 'http://127.0.0.1:7891',
+  }
+  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { env, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:8888')
+  assert.equal(resolveEffectiveProxy('', { env, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:7890')
+  assert.equal(resolveEffectiveProxy('', { env: { http_proxy: 'http://127.0.0.1:7891' }, targetHost: 'api.telegram.org' }), 'http://127.0.0.1:7891')
+  assert.equal(resolveEffectiveProxy('', { env: { HTTPS_PROXY: 'socks5://127.0.0.1:1080', HTTP_PROXY: 'http://127.0.0.1:7890' } }), 'http://127.0.0.1:7890')
+  assert.equal(resolveEffectiveProxy('', { env: { ...env, NO_PROXY: 'localhost, .telegram.org' }, targetHost: 'api.telegram.org' }), '')
+  assert.equal(resolveEffectiveProxy('http://127.0.0.1:8888', { useProxy: false, env, targetHost: 'api.telegram.org' }), '')
+
+  const apiWithInherited = new TelegramApi({ token: TEST_TOKEN, env })
+  assert.equal(apiWithInherited.useProxy, true)
+  assert.equal(apiWithInherited.proxy, 'http://127.0.0.1:7890')
+  apiWithInherited.close()
+
+  const apiDirect = new TelegramApi({ token: TEST_TOKEN, proxy: 'http://127.0.0.1:8888', useProxy: false, env })
+  assert.equal(apiDirect.useProxy, false)
+  assert.equal(apiDirect.proxy, '')
+  apiDirect.close()
 })
 
 test('scrubBotToken 脱敏路径与正文中的 Bot 令牌', () => {

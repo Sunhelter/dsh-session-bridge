@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "远程桥接与遥控",
+    "description": "统一提供面向外部 Agent 的 HTTP Bridge 与面向移动端的 Telegram 遥控，并在设置页集中配置双端访问令牌与运行日志。"
+  }
+}

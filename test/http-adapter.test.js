@@ -153,13 +153,18 @@ describe('插件入口 index.js 装配与清理', () => {
       agents: { get: () => undefined },
     })
 
-    apply(harness.ctx, { token: 'legacy-token-xyz' })
+    apply(harness.ctx, { token: 'legacy-token-xyz', telegram: { enabled: false } })
     t.after(() => harness.disposeAllEffects())
 
-    assert.equal(harness.routes.length, 1)
-    assert.equal(harness.routes[0].kind, 'prefix')
-    assert.equal(harness.routes[0].path, HTTP_PREFIX)
-    assert.equal(harness.routes[0].auth, 'anonymous')
+    assert.equal(harness.routes.length, 3)
+    const prefixRoute = harness.routes.find((r) => r.kind === 'prefix')
+    assert.ok(prefixRoute)
+    assert.equal(prefixRoute.path, HTTP_PREFIX)
+    assert.equal(prefixRoute.auth, 'anonymous')
+    assert.equal(
+      harness.routes.filter((r) => r.kind === 'exact' && r.auth === undefined).length,
+      2,
+    )
     assert.equal(harness.listenerCount('agent/assistant-stream'), 1)
     assert.equal(harness.listenerCount('agent/error'), 1)
     assert.equal(harness.listenerCount('session/event'), 1)
@@ -195,7 +200,7 @@ describe('插件入口 index.js 装配与清理', () => {
     const harness = createHarnessCtx({
       workspaceRegistry: { list: () => [] },
     })
-    apply(harness.ctx, { http: { enabled: false, token: 'ignored-when-disabled' } })
+    apply(harness.ctx, { http: { enabled: false, token: 'ignored-when-disabled' }, telegram: { enabled: false } })
     t.after(() => harness.disposeAllEffects())
 
     const baseUrl = await startRouteServer(t, harness.routes)

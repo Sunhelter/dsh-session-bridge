@@ -13,12 +13,7 @@ const NO_RETRY = new Set(['getUpdates'])
 const BOT_PATH_PATTERN = /\/bot\d+:[A-Za-z0-9_-]+/g
 const agentCache = new Map()
 
-/**
- * 清除文本中可能泄露的 Telegram Bot 令牌
- * @param {unknown} text 待脱敏文本。
- * @param {string} [token=''] 需要隐藏的 Bot 令牌。
- * @returns {string} 脱敏后的字符串。
- */
+/** 清除文本中可能泄露的 Telegram Bot 令牌。@param {unknown} text 待脱敏文本。@param {string} [token=''] Bot 令牌。@returns {string} 脱敏文本。 */
 export function scrubBotToken(text, token = '') {
   if (text === undefined || text === null) return ''
   let output = String(text)
@@ -30,12 +25,7 @@ export function scrubBotToken(text, token = '') {
   return output.replace(BOT_PATH_PATTERN, '/bot[REDACTED]')
 }
 
-/**
- * 解析并校验 HTTP 代理地址
- * @param {string | null | undefined} proxyUrl 代理地址字符串。
- * @returns {{ host: string, port: number } | null} 代理主机与端口；未配置时返回 null。
- * @throws {Error} 代理地址无法解析或协议非 http:// 时抛出错误。
- */
+/** 解析并校验 HTTP 代理地址。@param {string | null | undefined} proxyUrl 代理地址。@returns {{ host: string, port: number } | null} 代理配置。 */
 export function parseProxyUrl(proxyUrl) {
   if (proxyUrl === undefined || proxyUrl === null) return null
   if (typeof proxyUrl !== 'string') throw new Error('代理地址格式无效，仅支持 http:// 代理。')
@@ -52,13 +42,47 @@ export function parseProxyUrl(proxyUrl) {
   return { host: parsed.hostname, port: Number(parsed.port) || 80 }
 }
 
+const PROXY_ENV_KEYS = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']
+
+function matchesNoProxy(targetHost, rawNoProxy) {
+  if (typeof targetHost !== 'string' || targetHost === '' || typeof rawNoProxy !== 'string') return false
+  const host = targetHost.toLowerCase()
+  for (const item of rawNoProxy.split(',')) {
+    const rule = item.trim().toLowerCase()
+    if (rule === '') continue
+    if (rule === '*') return true
+    const cleanRule = rule.startsWith('.') ? rule : `.${rule}`
+    if (host === rule.replace(/^\./, '') || host.endsWith(cleanRule)) return true
+  }
+  return false
+}
+
+/** 解析 Telegram 实际生效的代理地址，支持开关控制与进程环境变量继承。@param {string | null | undefined} proxyUrl 显式代理。@param {object} [options] 选项。@returns {string} 生效代理。 */
+export function resolveEffectiveProxy(proxyUrl, { useProxy = true, env = process.env, targetHost = '' } = {}) {
+  if (useProxy === false) return ''
+  const explicit = typeof proxyUrl === 'string' ? proxyUrl.trim() : ''
+  if (explicit !== '') {
+    parseProxyUrl(explicit)
+    return explicit
+  }
+  const source = env && typeof env === 'object' ? env : {}
+  if (matchesNoProxy(targetHost, source.NO_PROXY ?? source.no_proxy)) return ''
+  for (const key of PROXY_ENV_KEYS) {
+    const candidate = typeof source[key] === 'string' ? source[key].trim() : ''
+    if (candidate === '') continue
+    try {
+      parseProxyUrl(candidate)
+      return candidate
+    } catch {
+      // 忽略环境变量中不支持的代理协议。
+    }
+  }
+  return ''
+}
+
 /** 基于 HTTP CONNECT 隧道建立 HTTPS 连接的缓存代理 Agent。 */
 export class ConnectAgent extends https.Agent {
-  /**
-   * 初始化 HTTP CONNECT 隧道代理实例
-   * @param {string} [proxyUrl=''] 代理地址，留空表示直连。
-   * @param {object} [options] 代理行为选项（支持 timeoutMs）。
-   */
+  /** 初始化 HTTP CONNECT 隧道代理实例。@param {string} [proxyUrl=''] 代理地址，留空表示直连。@param {object} [options] 代理行为选项。 */
   constructor(proxyUrl = '', options = {}) {
     super({ keepAlive: false, maxSockets: 4 })
     this.proxyUrl = typeof proxyUrl === 'string' ? proxyUrl.trim() : ''
@@ -89,12 +113,7 @@ export class ConnectAgent extends https.Agent {
     cached.destroy()
   }
 
-  /**
-   * 建立经由 HTTP CONNECT 代理的 TLS 套接字连接
-   * @param {Record<string, any>} options Node.js 连接参数。
-   * @param {(error: Error | null, socket?: import('node:stream').Duplex) => void} callback 建连完成回调。
-   * @returns {import('node:net').Socket | void} 直连模式下返回底层套接字。
-   */
+  /** 建立经由 HTTP CONNECT 代理的 TLS 套接字连接。@param {Record<string, any>} options 连接参数。@param {Function} callback 建连回调。@returns {import('node:net').Socket | void} 直连套接字。 */
   createConnection(options, callback) {
     if (!this.proxy) return super.createConnection(options, callback)
     const host = options.servername || options.host || options.hostname
@@ -184,26 +203,24 @@ export class TelegramApi {
   #httpAgent = new http.Agent({ keepAlive: false, maxSockets: 4 })
   #retryDelaysMs
 
-  /** 创建 Telegram Bot API 客户端实例。@param {object} options 客户端配置项（token、proxy、baseUrl、logger 与 retryDelaysMs）。 */
-  constructor({ token, proxy = '', baseUrl = DEFAULT_BASE_URL, logger, retryDelaysMs = RETRY_DELAYS_MS } = {}) {
+  /** 创建 Telegram Bot API 客户端实例。@param {object} options 客户端配置项。 */
+  constructor({ token, proxy = '', useProxy = true, baseUrl = DEFAULT_BASE_URL, logger, retryDelaysMs = RETRY_DELAYS_MS, env = process.env } = {}) {
     if (typeof token !== 'string' || token.trim() === '') throw new Error('缺少 Telegram Bot 令牌。')
     this.token = token.trim()
-    this.proxy = typeof proxy === 'string' ? proxy.trim() : ''
-    parseProxyUrl(this.proxy)
     const rawBase = typeof baseUrl === 'string' && baseUrl.trim() !== '' ? baseUrl.trim() : DEFAULT_BASE_URL
     this.baseUrl = rawBase.replace(/\/+$/, '')
+    this.useProxy = useProxy !== false
+    this.proxy = resolveEffectiveProxy(proxy, {
+      useProxy: this.useProxy,
+      env,
+      targetHost: new URL(this.baseUrl).hostname,
+    })
     this.logger = logger
     this.closed = false
     this.#retryDelaysMs = Array.isArray(retryDelaysMs) ? retryDelaysMs : RETRY_DELAYS_MS
   }
 
-  /**
-   * 发起 Telegram Bot API POST 请求并在网络瞬断时按策略退避重试
-   * @param {string} method Bot API 方法名。
-   * @param {Record<string, unknown>} [body={}] JSON 请求体。
-   * @param {object} [options] 单次调用选项（timeoutMs 与 signal）。
-   * @returns {Promise<any>} Bot API 响应中的 result 字段。
-   */
+  /** 发起 Telegram Bot API POST 请求并在网络瞬断时按策略退避重试。@param {string} method Bot API 方法名。@param {Record<string, unknown>} [body={}] 请求体。@param {object} [options] 调用选项。@returns {Promise<any>} result 字段。 */
   async call(method, body = {}, { timeoutMs = DEFAULT_TIMEOUT_MS, signal } = {}) {
     if (this.closed) throw new Error('Telegram API 客户端已关闭。')
     const maxAttempts = NO_RETRY.has(method) ? 1 : 1 + this.#retryDelaysMs.length
@@ -343,31 +360,24 @@ export class TelegramApi {
 
   /** 获取当前 Bot 基本信息。@returns {Promise<Record<string, any>>} Bot 用户信息对象。 */
   getMe() { return this.call('getMe') }
-
   /** 长轮询拉取更新。@param {object} [options] 轮询参数。@returns {Promise<Array<Record<string, any>>>} 更新列表。 */
   getUpdates({ offset = 0, timeoutSec = 30, allowedUpdates = ['message', 'callback_query'], signal } = {}) {
     return this.call('getUpdates', { offset, timeout: timeoutSec, allowed_updates: allowedUpdates }, { timeoutMs: (timeoutSec + 20) * 1000, signal })
   }
-
   /** 注册 Bot 斜杠命令菜单。@param {Array<{ command: string, description: string }>} commands 命令列表。@returns {Promise<boolean>} 操作结果。 */
   setMyCommands(commands) { return this.call('setMyCommands', { commands }) }
-
   /** 向指定聊天发送文本消息。@param {string | number} chatId 聊天标识。@param {string} text 正文。@param {Record<string, unknown>} [extra={}] 附加参数。@returns {Promise<Record<string, any>>} 消息对象。 */
   sendMessage(chatId, text, extra = {}) { return this.call('sendMessage', { chat_id: chatId, text, ...extra }) }
-
   /** 编辑已发送消息文本。@param {string | number} chatId 聊天标识。@param {number} messageId 消息编号。@param {string} text 正文。@param {Record<string, unknown>} [extra={}] 附加参数。@returns {Promise<Record<string, any> | boolean>} 更新结果。 */
   editMessageText(chatId, messageId, text, extra = {}) { return this.call('editMessageText', { chat_id: chatId, message_id: messageId, text, ...extra }) }
-
   /** 删除指定聊天消息。@param {string | number} chatId 聊天标识。@param {number} messageId 消息编号。@returns {Promise<boolean>} 操作结果。 */
   deleteMessage(chatId, messageId) { return this.call('deleteMessage', { chat_id: chatId, message_id: messageId }) }
-
   /** 应答内联按钮回调查询。@param {string} callbackQueryId 回调标识。@param {string} [text=''] 浮层提示文案。@returns {Promise<boolean>} 操作结果。 */
   answerCallbackQuery(callbackQueryId, text = '') {
     const body = { callback_query_id: callbackQueryId }
     if (typeof text === 'string' && text !== '') body.text = text
     return this.call('answerCallbackQuery', body)
   }
-
   /** 关闭客户端、中止全部在途请求并销毁连接池代理。 */
   close() {
     if (this.closed) return

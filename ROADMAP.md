@@ -36,7 +36,7 @@
 
 ## M5：统一 Web 设置页与收口发布（当前）
 
-- [ ] 实现双分区 Web 设置页（`client.js`、`locale/{zh,en}.json`、`icon.svg`）与同源管理路由（`admin/config`、`admin/logs`）
-- [ ] 完成配置热保存生效、密钥掩码与只读日志窗口真机验收
-- [ ] 更新 `README.md` 与 `package.json`（含 `dsh.client` 与版本号递增）
+- [x] 实现双分区 Web 设置页（`client.js`、`locale/{zh,en}.json`、`icon.svg`）与同源管理路由（`admin/config`、`admin/logs`）
+- [x] 完成配置热保存生效、密钥掩码与只读日志窗口真机验收
+- [x] 更新 `README.md` 与 `package.json`（含 `dsh.client` 与版本号递增）
 - [ ] 停用并卸载旧独立插件，完成最终交付与归档

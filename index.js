@@ -3,7 +3,8 @@
  */
 import { createHttpAdapter } from './src/adapters/http/index.js'
 import { createTelegramAdapter } from './src/adapters/telegram/index.js'
-import { isHttpActive, isTelegramActive, resolveConfig } from './src/core/config.js'
+import { createAdminRoutes } from './src/admin.js'
+import { isHttpActive, isTelegramActive, resolveConfig, saveLocalConfig } from './src/core/config.js'
 import { createLogBuffer, createScopedLogger } from './src/core/logbuffer.js'
 import { getBusyEnterMode, getModelCatalog, getSessionModel, selectSessionModel } from './src/core/models.js'
 import { createQuestionArbiter } from './src/core/questions.js'
@@ -44,6 +45,7 @@ export function apply(ctx, cordisConfig) {
 
   currentConfig = resolveConfig({
     cordisConfig,
+    localPath: process.env.DSH_SESSION_BRIDGE_LOCAL_CONFIG || undefined,
     onWarn: (msg) => coreLogger.warn(msg),
   })
 
@@ -87,11 +89,37 @@ export function apply(ctx, cordisConfig) {
   telegramAdapter = createTelegramAdapter({
     core,
     getConfig: () => currentConfig,
+    statePath: process.env.DSH_SESSION_BRIDGE_STATE_PATH || undefined,
     logger: telegramLogger,
+  })
+
+  const saveAndReloadConfig = async (patch) => {
+    const localPath = process.env.DSH_SESSION_BRIDGE_LOCAL_CONFIG || undefined
+    saveLocalConfig(localPath, patch)
+    currentConfig = resolveConfig({
+      cordisConfig,
+      localPath,
+      onWarn: (msg) => coreLogger.warn(msg),
+    })
+    await telegramAdapter.restart()
+    coreLogger.info('配置已保存并应用')
+  }
+
+  const adminRoutes = createAdminRoutes({
+    webServer: ctx.webServer,
+    logBuffer,
+    getConfig: () => currentConfig,
+    onSaveConfig: saveAndReloadConfig,
+    getStatus: () => ({
+      http: httpAdapter.getStatus(),
+      telegram: telegramAdapter.getStatus(),
+    }),
+    logger: coreLogger,
   })
 
   ctx.effect(() => runner.start(), 'session-bridge: runner')
   ctx.effect(() => questions.start(), 'session-bridge: questions')
   ctx.effect(() => httpAdapter.start(), 'session-bridge: http')
   ctx.effect(() => telegramAdapter.start(), 'session-bridge: telegram')
+  ctx.effect(() => adminRoutes.start(), 'session-bridge: admin')
 }

@@ -138,15 +138,18 @@ test('adapter 处理 429 退避恢复轮询、更新 offset 并支持 restart �
   const runner = createFakeRunner()
   let step = 0
   let closedCount = 0
+  const receivedApiOpts = []
   let activeConfig = {
-    telegram: { enabled: true, token: '111:token-a', allowedUserIds: ['101'], pollTimeoutSec: 5 },
+    telegram: { enabled: true, token: '111:token-a', allowedUserIds: ['101'], useProxy: false, pollTimeoutSec: 5 },
   }
 
   const adapter = createTelegramAdapter({
     core: { runner, sessionExists: async () => true },
     getConfig: () => activeConfig,
     statePath,
-    apiFactory: () => ({
+    apiFactory: (opts) => {
+      receivedApiOpts.push(opts)
+      return {
       getMe: async () => ({ username: step >= 3 ? 'bot_v2' : 'bot_v1' }),
       setMyCommands: async () => true,
       getUpdates: async ({ signal }) => {
@@ -170,7 +173,8 @@ test('adapter 处理 429 退避恢复轮询、更新 offset 并支持 restart �
       },
       sendMessage: async () => ({ message_id: 1 }),
       close: () => { closedCount += 1 },
-    }),
+    }
+    },
   })
 
   adapter.start()
@@ -190,6 +194,8 @@ test('adapter 处理 429 退避恢复轮询、更新 offset 并支持 restart �
   await waitUntil(() => adapter.getStatus().botUsername === 'bot_v2')
   assert.equal(adapter.getStatus().allowedUserCount, 2)
   assert.equal(closedCount >= 1, true)
+  assert.equal(receivedApiOpts[0].useProxy, false)
+  assert.equal(receivedApiOpts[1].useProxy, true)
 
   adapter.dispose()
   assert.equal(adapter.getStatus().running, false)

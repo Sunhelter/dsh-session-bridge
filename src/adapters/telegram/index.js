@@ -351,7 +351,8 @@ export function createTelegramAdapter({ core, getConfig, statePath, logger, apiF
       return disposeFn
     }
     const token = cfg.telegram.token
-    api = typeof apiFactory === 'function' ? apiFactory({ token, proxy: cfg.telegram.proxy ?? '', logger }) : createTelegramApi({ token, proxy: cfg.telegram.proxy ?? '', logger })
+    const apiOpts = { token, proxy: cfg.telegram.proxy ?? '', useProxy: cfg.telegram.useProxy !== false, logger }
+    api = typeof apiFactory === 'function' ? apiFactory(apiOpts) : createTelegramApi(apiOpts)
     state = createStateStore(statePath, { logger })
     cards = createQuestionCards({
       core, state, getApi: () => api, getConfig: configOf,

@@ -14,6 +14,7 @@ dsh-session-bridge/
 │   ├── zh.json                   # 中文界面文案
 │   └── en.json                   # 英文界面文案
 ├── src/
+│   ├── admin.js                  # 同源管理路由（配置读写热重载与内存日志查询）
 │   ├── core/                     # 唯一允许访问 DSH 宿主内部服务的层
 │   │   ├── config.js             # 分层配置解析、脱敏展示与 0600 原子持久化
 │   │   ├── logbuffer.js          # 环形日志缓冲（面向设置页只读查看）
@@ -95,6 +96,7 @@ dsh-session-bridge/
     "enabled": false,
     "token": "",
     "allowedUserIds": [],
+    "useProxy": true,
     "proxy": "",
     "pollTimeoutSec": 30,
     "maxMessageLength": 4096
