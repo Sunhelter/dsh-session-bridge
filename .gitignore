@@ -2,5 +2,4 @@ node_modules/
 *.log
 .DS_Store
 session-bridge.local.json
-AGENTS.md
 roadmap.md

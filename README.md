@@ -50,3 +50,10 @@ curl -s -X POST -H "Authorization: Bearer $DSH_TOKEN" \
 
 接口只认 token，能建会话就能让模型在工作区里跑工具，相当于本机的一份写权限。
 只在可信网络里开，不要暴露到公网。
+
+## 设计文档
+
+- [ADR-0001：统一远程控制与会话桥接分层架构](./docs/adr/0001-unified-remote-architecture.md)
+- [分层架构与模块设计](./docs/architecture.md)
+- [HTTP Bridge 接口契约](./docs/http-api.md)
+- [ROADMAP](./ROADMAP.md)
