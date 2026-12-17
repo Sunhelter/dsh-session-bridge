@@ -21,9 +21,9 @@
 
 ## M3：HTTP Bridge 闭环适配器（`src/adapters/http/`，当前）
 
-- [ ] 按 [`docs/http-api.md`](./docs/http-api.md) 实现 6 条外部接口与 Bearer Token 鉴权
-- [ ] 兼容旧版 `GET /workspaces` 与 `POST /sessions` 路径及旧版配置结构
-- [ ] 真机验证全链路闭环：建会话 → 长轮询拿回复 → 拦截并回答 `ask_user` 提问 → 续发消息 → 切模型
+- [x] 按 [`docs/http-api.md`](./docs/http-api.md) 实现 6 条外部接口与 Bearer Token 鉴权
+- [x] 兼容旧版 `GET /workspaces` 与 `POST /sessions` 路径及旧版配置结构
+- [x] 真机验证全链路闭环：建会话 → 长轮询拿回复 → 拦截并回答 `ask_user` 提问 → 续发消息 → 切模型
 - [ ] 同步配套外部 Agent 调用技能文档
 
 ## M4：Telegram 遥控适配器重写（`src/adapters/telegram/`）
